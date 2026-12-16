@@ -1,0 +1,31 @@
+.participants-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-border);
+}
+
+.participant-row {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 8px;
+  border-bottom: 1px solid var(--color-border);
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.participant-row:hover {
+  background-color: var(--color-surface);
+}
+
+@media (min-width: 640px) {
+  .participant-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 14px;
+  }
+}
+
+.participant-row-active {
+  background-color: var(--color-surface);
+}
