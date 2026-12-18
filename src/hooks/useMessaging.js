@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { conversationService, messageService } from '../services/index.js';
 
 /**
@@ -21,8 +21,44 @@ export function useMessaging(activeUserId) {
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState(null);
 
+  // Referencias para identificar el contexto vigente de las operaciones asíncronas.
+  const activeUserIdRef = useRef(activeUserId);
+  const activeConversationIdRef = useRef(activeConversation?.id ?? null);
+
+  // Identificadores para descartar respuestas de cargas anteriores.
+  const conversationsRequestIdRef = useRef(0);
+  const messagesRequestIdRef = useRef(0);
+
+  // Mantiene sincronizada la referencia del usuario.
+  useEffect(() => {
+    activeUserIdRef.current = activeUserId;
+  }, [activeUserId]);
+
+  // Mantiene sincronizada la referencia de la conversación.
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversation?.id ?? null;
+  }, [activeConversation?.id]);
+
+  const isCurrentUser = (userId) => activeUserIdRef.current === userId;
+
+  const isCurrentConversation = (conversationId) =>
+    activeConversationIdRef.current === conversationId;
+
+  const isCurrentContext = (userId, conversationId) =>
+    isCurrentUser(userId) && isCurrentConversation(conversationId);
+
   const loadConversations = useCallback(async () => {
-    if (!activeUserId) {
+    const requestId = ++conversationsRequestIdRef.current;
+    const userId = activeUserId;
+
+    if (!userId) {
+      if (
+        requestId !== conversationsRequestIdRef.current ||
+        !isCurrentUser(userId)
+      ) {
+        return;
+      }
+
       setConversations([]);
       setIsLoadingConversations(false);
       return;
@@ -30,42 +66,104 @@ export function useMessaging(activeUserId) {
 
     setIsLoadingConversations(true);
     setError(null);
+
     try {
-      const list = await conversationService.getConversations(activeUserId);
+      const list = await conversationService.getConversations(userId);
+
+      if (
+        requestId !== conversationsRequestIdRef.current ||
+        !isCurrentUser(userId)
+      ) {
+        return;
+      }
+
       setConversations(Array.isArray(list) ? list : []);
     } catch (err) {
+      if (
+        requestId !== conversationsRequestIdRef.current ||
+        !isCurrentUser(userId)
+      ) {
+        return;
+      }
+
       setError(err.message || 'No se pudieron cargar las conversaciones privadas.');
     } finally {
-      setIsLoadingConversations(false);
+      if (
+        requestId === conversationsRequestIdRef.current &&
+        isCurrentUser(userId)
+      ) {
+        setIsLoadingConversations(false);
+      }
     }
   }, [activeUserId]);
 
   useEffect(() => {
+    // Invalida cualquier carga de mensajes del contexto anterior.
+    messagesRequestIdRef.current += 1;
+
+    activeConversationIdRef.current = null;
     setActiveConversation(null);
     setMessages([]);
+    setIsLoadingMessages(false);
+    setIsSending(false);
     loadConversations();
   }, [loadConversations]);
 
   const loadMessagesForConversation = useCallback(async (conversationId) => {
+    const requestId = ++messagesRequestIdRef.current;
+    const userId = activeUserIdRef.current;
+
     if (!conversationId) {
+      if (
+        requestId !== messagesRequestIdRef.current ||
+        !isCurrentUser(userId) ||
+        !isCurrentConversation(conversationId)
+      ) {
+        return;
+      }
+
       setMessages([]);
+      setIsLoadingMessages(false);
       return;
     }
+
     setIsLoadingMessages(true);
     setError(null);
+
     try {
       const list = await messageService.getMessages(conversationId);
+
+      if (
+        requestId !== messagesRequestIdRef.current ||
+        !isCurrentContext(userId, conversationId)
+      ) {
+        return;
+      }
+
       setMessages(Array.isArray(list) ? list : []);
     } catch (err) {
+      if (
+        requestId !== messagesRequestIdRef.current ||
+        !isCurrentContext(userId, conversationId)
+      ) {
+        return;
+      }
+
       setError(err.message || 'No se pudieron cargar los mensajes de la conversación.');
     } finally {
-      setIsLoadingMessages(false);
+      if (
+        requestId === messagesRequestIdRef.current &&
+        isCurrentContext(userId, conversationId)
+      ) {
+        setIsLoadingMessages(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     const handleActiveMessagesUpdated = (event) => {
       const targetId = event?.detail?.conversationId;
+
       if (targetId && activeConversation?.id === targetId) {
         loadMessagesForConversation(targetId);
         loadConversations();
@@ -74,6 +172,7 @@ export function useMessaging(activeUserId) {
 
     const handleStorage = () => {
       loadConversations();
+
       if (activeConversation?.id) {
         loadMessagesForConversation(activeConversation.id);
       }
@@ -84,6 +183,7 @@ export function useMessaging(activeUserId) {
       handleActiveMessagesUpdated
     );
     window.addEventListener('storage', handleStorage);
+
     return () => {
       window.removeEventListener(
         'plaza:active-conversation-messages-updated',
@@ -95,16 +195,36 @@ export function useMessaging(activeUserId) {
 
   const selectConversation = useCallback(
     async (conversation) => {
+      const userId = activeUserId;
+
       if (!conversation) {
+        activeConversationIdRef.current = null;
+        messagesRequestIdRef.current += 1;
         setActiveConversation(null);
         setMessages([]);
+        setIsLoadingMessages(false);
         return;
       }
+
+      const conversationId = conversation.id;
+
+      // Actualización inmediata para evitar referencias desactualizadas.
+      activeConversationIdRef.current = conversationId;
       setActiveConversation(conversation);
-      await loadMessagesForConversation(conversation.id);
-      if (activeUserId) {
-        await messageService.markConversationAsRead(conversation.id, activeUserId);
+
+      await loadMessagesForConversation(conversationId);
+
+      if (!isCurrentContext(userId, conversationId)) return;
+
+      if (userId) {
+        await messageService.markConversationAsRead(conversationId, userId);
+
+        if (!isCurrentContext(userId, conversationId)) return;
+
         await loadConversations();
+
+        if (!isCurrentContext(userId, conversationId)) return;
+
         notifyConversationsUpdated();
       }
     },
@@ -119,39 +239,95 @@ export function useMessaging(activeUserId) {
    */
   const openChatWithParticipant = useCallback(
     async (participantId) => {
-      if (!activeUserId || !participantId || activeUserId === participantId) {
+      const userId = activeUserId;
+
+      if (!userId || !participantId || userId === participantId) {
         return null;
       }
 
+      // Identifica esta apertura e invalida las solicitudes anteriores.
+      const requestId = ++messagesRequestIdRef.current;
+
       setIsLoadingMessages(true);
       setError(null);
+
+      let conversationId = null;
+
       try {
         let conversation = await conversationService.getConversationByParticipants(
-          activeUserId,
+          userId,
           participantId
         );
 
-        if (!conversation) {
-          conversation = await conversationService.createConversation({
-            participantIds: [activeUserId, participantId],
-          });
+        if (
+          requestId !== messagesRequestIdRef.current ||
+          !isCurrentUser(userId)
+        ) {
+          return null;
         }
 
+        if (!conversation) {
+          conversation = await conversationService.createConversation({
+            participantIds: [userId, participantId],
+          });
+
+          if (
+            requestId !== messagesRequestIdRef.current ||
+            !isCurrentUser(userId)
+          ) {
+            return null;
+          }
+        }
+
+        conversationId = conversation.id;
+
+        // Actualización inmediata de la conversación activa.
+        activeConversationIdRef.current = conversationId;
         setActiveConversation(conversation);
-        await messageService.markConversationAsRead(conversation.id, activeUserId);
+
+        await messageService.markConversationAsRead(conversationId, userId);
+
+        if (
+          requestId !== messagesRequestIdRef.current ||
+          !isCurrentContext(userId, conversationId)
+        ) {
+          return null;
+        }
+
         const [loadedMessages] = await Promise.all([
-          messageService.getMessages(conversation.id),
+          messageService.getMessages(conversationId),
           loadConversations(),
         ]);
 
+        if (
+          requestId !== messagesRequestIdRef.current ||
+          !isCurrentContext(userId, conversationId)
+        ) {
+          return null;
+        }
+
         setMessages(Array.isArray(loadedMessages) ? loadedMessages : []);
         notifyConversationsUpdated();
+
         return conversation;
       } catch (err) {
-        setError(err.message || 'No se pudo iniciar la conversación privada.');
+        if (
+          requestId === messagesRequestIdRef.current &&
+          isCurrentUser(userId) &&
+          (!conversationId || isCurrentContext(userId, conversationId))
+        ) {
+          setError(err.message || 'No se pudo iniciar la conversación privada.');
+        }
+
         return null;
       } finally {
-        setIsLoadingMessages(false);
+        if (
+          requestId === messagesRequestIdRef.current &&
+          isCurrentUser(userId) &&
+          (!conversationId || isCurrentContext(userId, conversationId))
+        ) {
+          setIsLoadingMessages(false);
+        }
       }
     },
     [activeUserId, loadConversations]
@@ -159,26 +335,42 @@ export function useMessaging(activeUserId) {
 
   const sendMessage = useCallback(
     async (content) => {
-      if (!activeConversation || !activeUserId) {
+      const userId = activeUserId;
+      const conversationId = activeConversation?.id;
+
+      if (!conversationId || !userId) {
         throw new Error('Selecciona una conversación activa para enviar un mensaje.');
       }
 
       setIsSending(true);
       setError(null);
+
       try {
-        const created = await messageService.sendMessage(activeConversation.id, {
-          senderId: activeUserId,
+        const created = await messageService.sendMessage(conversationId, {
+          senderId: userId,
           content,
         });
+
+        if (!isCurrentContext(userId, conversationId)) return created;
+
         setMessages((prev) => [...prev, created]);
+
         await loadConversations();
+
+        if (!isCurrentContext(userId, conversationId)) return created;
+
         notifyConversationsUpdated();
         return created;
       } catch (err) {
-        setError(err.message || 'No se pudo enviar el mensaje privado.');
+        if (isCurrentContext(userId, conversationId)) {
+          setError(err.message || 'No se pudo enviar el mensaje privado.');
+        }
+
         throw err;
       } finally {
-        setIsSending(false);
+        if (isCurrentContext(userId, conversationId)) {
+          setIsSending(false);
+        }
       }
     },
     [activeConversation, activeUserId, loadConversations]
@@ -186,19 +378,34 @@ export function useMessaging(activeUserId) {
 
   const deleteMessage = useCallback(
     async (messageId) => {
-      if (!activeUserId) return;
+      const userId = activeUserId;
+      const conversationId = activeConversation?.id ?? null;
+
+      if (!userId) return;
+
       setError(null);
+
       try {
-        await messageService.deleteMessage(messageId, activeUserId);
+        await messageService.deleteMessage(messageId, userId);
+
+        if (!isCurrentContext(userId, conversationId)) return;
+
         setMessages((prev) => prev.filter((msg) => msg.id !== messageId));
+
         await loadConversations();
+
+        if (!isCurrentContext(userId, conversationId)) return;
+
         notifyConversationsUpdated();
       } catch (err) {
-        setError(err.message || 'No se pudo eliminar el mensaje.');
+        if (isCurrentContext(userId, conversationId)) {
+          setError(err.message || 'No se pudo eliminar el mensaje.');
+        }
+
         throw err;
       }
     },
-    [activeUserId, loadConversations]
+    [activeUserId, activeConversation, loadConversations]
   );
 
   return {
