@@ -1,3 +1,4 @@
+
 import {
   createContext,
   useCallback,
@@ -16,6 +17,7 @@ const POLL_INTERVAL_MS = 4000;
 
 export function NotificationsProvider({ children }) {
   const { activeUserId } = useUsers();
+
   const [totalUnread, setTotalUnread] = useState(0);
   const [unreadByConversation, setUnreadByConversation] = useState({});
   const [activeToast, setActiveToast] = useState(null);
@@ -24,21 +26,27 @@ export function NotificationsProvider({ children }) {
   const sessionStartedAtRef = useRef(Date.now());
   const notifiedKeysRef = useRef(new Set());
   const toastTimerRef = useRef(null);
+  const userSessionVersionRef = useRef(0);
+  const refreshRequestIdRef = useRef(0);
 
   const dismissToast = useCallback(() => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
     }
+
     setActiveToast(null);
   }, []);
 
   const showToast = useCallback((message) => {
     if (!message) return;
+
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
     }
+
     setActiveToast(message);
+
     toastTimerRef.current = setTimeout(() => {
       setActiveToast(null);
       toastTimerRef.current = null;
@@ -55,32 +63,62 @@ export function NotificationsProvider({ children }) {
 
   const refreshUnread = useCallback(
     async ({ allowToast = true } = {}) => {
-      if (!activeUserId) {
-        setTotalUnread(0);
-        setUnreadByConversation({});
+      const requestedUserId = activeUserId;
+      const sessionVersion = userSessionVersionRef.current;
+      const requestId = ++refreshRequestIdRef.current;
+
+      const isCurrentRequest = () =>
+        sessionVersion === userSessionVersionRef.current &&
+        requestId === refreshRequestIdRef.current;
+
+      if (!requestedUserId) {
+        if (isCurrentRequest()) {
+          setTotalUnread(0);
+          setUnreadByConversation({});
+        }
         return;
       }
 
       try {
-        const summary = await messageService.getUnreadSummary(activeUserId);
+        const summary =
+          await messageService.getUnreadSummary(requestedUserId);
+
+        if (!isCurrentRequest()) return;
+
         const byConversation = summary?.byConversation || {};
+
         const unreadMessages = Array.isArray(summary?.unreadMessages)
           ? summary.unreadMessages
           : [];
 
-        // Si el participante tiene abierta en pantalla esa conversación, marcarla como leída automáticamente
         const currentlyOpenId = openConversationIdRef.current;
+
         if (currentlyOpenId && byConversation[currentlyOpenId] > 0) {
-          await messageService.markConversationAsRead(currentlyOpenId, activeUserId);
-          window.dispatchEvent(new CustomEvent('plaza:conversations-updated'));
+          await messageService.markConversationAsRead(
+            currentlyOpenId,
+            requestedUserId
+          );
+
+          if (!isCurrentRequest()) return;
+
+          window.dispatchEvent(
+            new CustomEvent('plaza:conversations-updated')
+          );
+
           window.dispatchEvent(
             new CustomEvent('plaza:active-conversation-messages-updated', {
               detail: { conversationId: currentlyOpenId },
             })
           );
-          const updatedSummary = await messageService.getUnreadSummary(activeUserId);
+
+          const updatedSummary =
+            await messageService.getUnreadSummary(requestedUserId);
+
+          if (!isCurrentRequest()) return;
+
           setTotalUnread(updatedSummary?.totalUnread || 0);
           setUnreadByConversation(updatedSummary?.byConversation || {});
+
           return;
         }
 
@@ -89,31 +127,61 @@ export function NotificationsProvider({ children }) {
 
         if (allowToast && unreadMessages.length > 0) {
           const newestIncoming = unreadMessages.find((msg) => {
-            if (!msg?.id || msg.senderId === activeUserId) return false;
-            const key = `${activeUserId}:${msg.id}`;
-            if (notifiedKeysRef.current.has(key)) return false;
+            if (!msg?.id || msg.senderId === requestedUserId) {
+              return false;
+            }
+
+            const key = `${requestedUserId}:${msg.id}`;
+
+            if (notifiedKeysRef.current.has(key)) {
+              return false;
+            }
+
             const createdMs = new Date(msg.createdAt).getTime();
-            return createdMs >= sessionStartedAtRef.current;
+
+            return (
+              Number.isFinite(createdMs) &&
+              createdMs >= sessionStartedAtRef.current
+            );
           });
 
-          if (newestIncoming) {
+          if (newestIncoming && isCurrentRequest()) {
             for (const msg of unreadMessages) {
               const createdMs = new Date(msg.createdAt).getTime();
-              if (createdMs >= sessionStartedAtRef.current) {
-                notifiedKeysRef.current.add(`${activeUserId}:${msg.id}`);
+
+              if (
+                msg?.id &&
+                Number.isFinite(createdMs) &&
+                createdMs >= sessionStartedAtRef.current
+              ) {
+                notifiedKeysRef.current.add(
+                  `${requestedUserId}:${msg.id}`
+                );
               }
             }
+
             showToast(newestIncoming);
           }
         }
       } catch {
-        // Silencioso para no interrumpir la navegación si hay un error transitorio
+        // Silencioso para no interrumpir la navegación si hay un error transitorio.
       }
     },
     [activeUserId, showToast]
   );
 
+  // Reiniciar el estado cuando cambia la cuenta autenticada.
   useEffect(() => {
+    userSessionVersionRef.current += 1;
+    refreshRequestIdRef.current += 1;
+
+    sessionStartedAtRef.current = Date.now();
+    notifiedKeysRef.current.clear();
+    openConversationIdRef.current = null;
+
+    setTotalUnread(0);
+    setUnreadByConversation({});
+
     dismissToast();
     refreshUnread({ allowToast: true });
   }, [activeUserId, dismissToast, refreshUnread]);
@@ -129,7 +197,11 @@ export function NotificationsProvider({ children }) {
       }
     };
 
-    window.addEventListener('plaza:conversations-updated', handleConversationEvent);
+    window.addEventListener(
+      'plaza:conversations-updated',
+      handleConversationEvent
+    );
+
     window.addEventListener('storage', handleStorageChange);
 
     const intervalId = window.setInterval(() => {
@@ -139,8 +211,13 @@ export function NotificationsProvider({ children }) {
     }, POLL_INTERVAL_MS);
 
     return () => {
-      window.removeEventListener('plaza:conversations-updated', handleConversationEvent);
+      window.removeEventListener(
+        'plaza:conversations-updated',
+        handleConversationEvent
+      );
+
       window.removeEventListener('storage', handleStorageChange);
+
       window.clearInterval(intervalId);
     };
   }, [refreshUnread]);
@@ -152,10 +229,28 @@ export function NotificationsProvider({ children }) {
   const markConversationAsRead = useCallback(
     async (conversationId) => {
       if (!conversationId || !activeUserId) return;
-      await messageService.markConversationAsRead(conversationId, activeUserId);
-      setActiveToast((prev) => (prev?.conversationId === conversationId ? null : prev));
+
+      const requestedUserId = activeUserId;
+      const sessionVersion = userSessionVersionRef.current;
+
+      await messageService.markConversationAsRead(
+        conversationId,
+        requestedUserId
+      );
+
+      if (sessionVersion !== userSessionVersionRef.current) return;
+
+      setActiveToast((prev) =>
+        prev?.conversationId === conversationId ? null : prev
+      );
+
       await refreshUnread({ allowToast: false });
-      window.dispatchEvent(new CustomEvent('plaza:conversations-updated'));
+
+      if (sessionVersion !== userSessionVersionRef.current) return;
+
+      window.dispatchEvent(
+        new CustomEvent('plaza:conversations-updated')
+      );
     },
     [activeUserId, refreshUnread]
   );
@@ -182,14 +277,20 @@ export function NotificationsProvider({ children }) {
   );
 
   return (
-    <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
+    <NotificationsContext.Provider value={value}>
+      {children}
+    </NotificationsContext.Provider>
   );
 }
 
 export function useNotifications() {
   const context = useContext(NotificationsContext);
+
   if (!context) {
-    throw new Error('useNotifications debe utilizarse dentro de NotificationsProvider.');
+    throw new Error(
+      'useNotifications debe utilizarse dentro de NotificationsProvider.'
+    );
   }
+
   return context;
 }

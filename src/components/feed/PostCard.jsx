@@ -39,12 +39,17 @@ export function PostCard({ post, author, isOwner, onUpdate, onRequestDelete }) {
     }
   };
 
-  const authorName = author?.name || `Usuario (${post.authorId})`;
+  const authorName = author?.name || post.authorName || `Usuario (${post.authorId})`;
 
   return (
     <article className="feed-stream-item group">
       <div className="flex items-start gap-3.5">
-        <Avatar user={author} size="sm" className="mt-0.5" />
+        <Avatar
+          user={author}
+          nameOverride={authorName}
+          size="sm"
+          className="mt-0.5"
+        />
 
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">

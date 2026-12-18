@@ -11,17 +11,18 @@ import { SERVICE_MODE } from '../services/index.js';
 
 export function ParticipantsPage() {
   const navigate = useNavigate();
+
   const {
     users,
     activeUserId,
     isLoadingUsers,
     usersError,
-    selectActiveUser,
     reloadUsers,
     resetAllDemoData,
   } = useUsers();
 
   const { dialogState, requestConfirm, closeConfirm, handleConfirm } = useConfirm();
+
   const [resetNotice, setResetNotice] = useState('');
 
   const handleStartMessage = (participantId) => {
@@ -32,7 +33,7 @@ export function ParticipantsPage() {
     requestConfirm({
       title: 'Restaurar datos de prueba',
       description:
-        'Se restablecerán las publicaciones, conversaciones y mensajes simulados en localStorage a su estado inicial.',
+        'Se restablecerán los datos simulados locales. Las publicaciones reales del muro guardadas en MongoDB no se modificarán.',
       confirmLabel: 'Restaurar',
       tone: 'primary',
       onConfirm: async () => {
@@ -49,12 +50,13 @@ export function ParticipantsPage() {
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--color-text-primary)]">
             Participantes
           </h1>
+
           <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-            Cambia el usuario activo o inicia una conversación privada directa.
+            Tu cuenta autenticada y participantes de prueba para las conversaciones simuladas.
           </p>
         </div>
 
-        {SERVICE_MODE === 'mock' ? (
+        {SERVICE_MODE === 'hybrid' ? (
           <button
             type="button"
             onClick={handleRequestReset}
@@ -75,6 +77,7 @@ export function ParticipantsPage() {
             <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-success)]" />
             <span>{resetNotice}</span>
           </span>
+
           <button
             type="button"
             onClick={() => setResetNotice('')}
@@ -96,7 +99,6 @@ export function ParticipantsPage() {
               key={user.id}
               user={user}
               isActiveUser={user.id === activeUserId}
-              onActivate={selectActiveUser}
               onStartMessage={handleStartMessage}
             />
           ))}

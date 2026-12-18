@@ -1,23 +1,20 @@
-import { USE_MOCK_SERVICES, SERVICE_MODE } from './config.js';
 import { userMock } from './mock/userMock.js';
-import { postMock } from './mock/postMock.js';
 import { conversationMock } from './mock/conversationMock.js';
 import { messageMock } from './mock/messageMock.js';
 import { mockDb } from './mock/mockDb.js';
 import { userApi } from './api/userApi.js';
 import { postApi } from './api/postApi.js';
-import { conversationApi } from './api/conversationApi.js';
-import { messageApi } from './api/messageApi.js';
+import { SERVICE_MODE, USE_MOCK_SERVICES } from './config.js';
 
 /**
- * Fachada única de servicios para toda la aplicación.
- * Los hooks y contextos consumen únicamente estas interfaces asíncronas,
- * sin conocer si los datos provienen de localStorage (mock) o del backend REST (api).
+ * La autenticación y las publicaciones utilizan el backend.
+ * Los usuarios, las conversaciones y los mensajes continúan usando datos simulados.
  */
-export const userService = USE_MOCK_SERVICES ? userMock : userApi;
-export const postService = USE_MOCK_SERVICES ? postMock : postApi;
-export const conversationService = USE_MOCK_SERVICES ? conversationMock : conversationApi;
-export const messageService = USE_MOCK_SERVICES ? messageMock : messageApi;
+export const authService = userApi;
+export const userService = userMock;
+export const postService = postApi;
+export const conversationService = conversationMock;
+export const messageService = messageMock;
 
 export { SERVICE_MODE, USE_MOCK_SERVICES };
 

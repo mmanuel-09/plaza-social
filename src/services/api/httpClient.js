@@ -25,13 +25,14 @@ async function request(endpoint, options = {}) {
   const url = `${API_BASE_URL}${normalizedPath}`;
 
   const headers = {
-    'Content-Type': 'application/json',
+    ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...(options.headers || {}),
   };
 
   const config = {
     method: options.method || 'GET',
     headers,
+    credentials: 'include',
   };
 
   if (options.body !== undefined) {
@@ -50,8 +51,18 @@ async function request(endpoint, options = {}) {
   }
 
   const contentType = response.headers.get('content-type') || '';
-  const isJson = contentType.includes('application/json');
-  const payload = isJson ? await response.json().catch(() => null) : await response.text();
+  const responseText = response.status === 204 ? '' : await response.text();
+  let payload = responseText;
+
+  if (responseText && contentType.includes('application/json')) {
+    try {
+      payload = JSON.parse(responseText);
+    } catch (parseError) {
+      throw new ApiError('El servidor devolvió una respuesta JSON inválida.', response.status, parseError);
+    }
+  } else if (!responseText) {
+    payload = null;
+  }
 
   if (!response.ok) {
     const message =

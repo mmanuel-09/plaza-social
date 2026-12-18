@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { Avatar } from '../common/Avatar.jsx';
 import { MessageToast } from '../common/MessageToast.jsx';
+import { ErrorBanner } from '../common/ErrorBanner.jsx';
 import { ParticipantSwitcherModal } from '../users/ParticipantSwitcherModal.jsx';
 import { useNotifications } from '../../context/NotificationsContext.jsx';
 import { useUsers } from '../../hooks/useUsers.js';
@@ -11,12 +12,10 @@ import { Sidebar } from './Sidebar.jsx';
 export function AppShell({
   children,
   activeUser,
-  users,
-  onSelectUser,
-  onCreateParticipant,
+  onLogout,
 }) {
   const navigate = useNavigate();
-  const { usersById } = useUsers();
+  const { usersById, authError, retrySession } = useUsers();
   const { totalUnread, activeToast, dismissToast } = useNotifications();
 
   const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
@@ -56,7 +55,7 @@ export function AppShell({
         <button
           type="button"
           onClick={() => setIsSwitcherOpen(true)}
-          aria-label="Cambiar participante activo"
+          aria-label="Cerrar sesión"
           className="inline-flex items-center rounded-full p-0.5 hover:bg-[var(--color-surface)]"
         >
           <Avatar user={activeUser} size="sm" />
@@ -70,7 +69,14 @@ export function AppShell({
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
       />
 
-      <main className="app-main">{children}</main>
+      <main className="app-main">
+        {authError ? (
+          <div className="app-page-container pt-4">
+            <ErrorBanner message={authError} onRetry={retrySession} />
+          </div>
+        ) : null}
+        {children}
+      </main>
 
       <MessageToast
         message={activeToast}
@@ -81,13 +87,8 @@ export function AppShell({
 
       <ParticipantSwitcherModal
         isOpen={isSwitcherOpen}
-        users={users}
-        activeUserId={activeUser?.id}
-        onSelect={(userId) => {
-          onSelectUser(userId);
-          setIsSwitcherOpen(false);
-        }}
-        onCreateParticipant={onCreateParticipant}
+        activeUser={activeUser}
+        onLogout={onLogout}
         onClose={() => setIsSwitcherOpen(false)}
       />
     </div>

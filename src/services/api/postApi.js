@@ -6,23 +6,35 @@ import { httpClient } from './httpClient.js';
  * - POST   /api/posts
  * - PATCH  /api/posts/:id
  * - DELETE /api/posts/:id
+ *
+ * La identidad del participante se obtiene desde la sesión del backend.
+ * Las operaciones de escritura requieren token CSRF.
  */
 export const postApi = {
   async getPosts() {
     return httpClient.get('/api/posts');
   },
 
-  async createPost(data) {
-    return httpClient.post('/api/posts', data);
+  async createPost(content, csrfToken) {
+    return httpClient.post(
+      '/api/posts',
+      { content },
+      { headers: { 'X-CSRF-Token': csrfToken } }
+    );
   },
 
-  async updatePost(id, data) {
-    return httpClient.patch(`/api/posts/${encodeURIComponent(id)}`, data);
+  async updatePost(id, content, csrfToken) {
+    return httpClient.patch(
+      `/api/posts/${encodeURIComponent(id)}`,
+      { content },
+      { headers: { 'X-CSRF-Token': csrfToken } }
+    );
   },
 
-  async deletePost(id, requesterId) {
-    return httpClient.delete(`/api/posts/${encodeURIComponent(id)}`, {
-      headers: requesterId ? { 'X-Active-User-Id': requesterId } : {},
-    });
+  async deletePost(id, csrfToken) {
+    return httpClient.delete(
+      `/api/posts/${encodeURIComponent(id)}`,
+      { headers: { 'X-CSRF-Token': csrfToken } }
+    );
   },
 };

@@ -1,33 +1,31 @@
 import { httpClient } from './httpClient.js';
 
-/**
- * Contrato HTTP para Participantes / Usuarios:
- * - GET    /api/users
- * - GET    /api/users/:id
- * - POST   /api/participants
- * - DELETE /api/participants/:id
- */
 export const userApi = {
-  async getUsers() {
-    return httpClient.get('/api/users');
+  async registerParticipant({ name, username }) {
+    return httpClient.post('/api/participants', { name, username });
   },
 
-  async getUserById(id) {
-    return httpClient.get(`/api/users/${encodeURIComponent(id)}`);
+  async loginParticipant({ username, credential }) {
+    return httpClient.post('/api/participants/sessions', { username, credential });
   },
 
-  async createParticipant(data) {
-    return httpClient.post('/api/participants', data);
+  async getCurrentParticipant() {
+    return httpClient.get('/api/participants/me');
   },
 
-  async deleteParticipant(id) {
-    return httpClient.delete(`/api/participants/${encodeURIComponent(id)}`);
+  async getCsrfToken() {
+    return httpClient.get('/api/participants/sessions/csrf');
   },
 
-  async getAvailableParticipantsCount(excludeUserId) {
-    const users = await this.getUsers();
-    if (!Array.isArray(users)) return 0;
-    if (!excludeUserId) return users.length;
-    return users.filter((user) => user.id !== excludeUserId).length;
+  async recordActivity(csrfToken) {
+    return httpClient.post('/api/participants/sessions/activity', undefined, {
+      headers: { 'X-CSRF-Token': csrfToken },
+    });
+  },
+
+  async logout(csrfToken) {
+    return httpClient.delete('/api/participants/sessions', {
+      headers: { 'X-CSRF-Token': csrfToken },
+    });
   },
 };

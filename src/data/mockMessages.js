@@ -64,7 +64,7 @@ export const MOCK_MESSAGES = [
     id: 'msg_08',
     conversationId: 'conv_03',
     senderId: 'usr_02',
-    content: 'Excelente, cuando levante el servidor en el puerto 4000 cambiamos VITE_USE_MOCK=false y probamos en vivo.',
+    content: 'Excelente, cuando esté configurado el backend probamos la autenticación.',
     createdAt: '2026-12-16T10:20:00.000Z',
     readBy: ['usr_02'],
   },

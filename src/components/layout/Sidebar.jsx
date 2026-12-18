@@ -1,5 +1,5 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, MessageSquare, Newspaper, Users, X } from 'lucide-react';
+import { LogOut, MessageSquare, Newspaper, Users, X } from 'lucide-react';
 import { Avatar } from '../common/Avatar.jsx';
 import { useNotifications } from '../../context/NotificationsContext.jsx';
 import { useRecentConversations } from '../../hooks/useRecentConversations.js';
@@ -168,8 +168,8 @@ export function Sidebar({ activeUser, onOpenSwitcher, isMobileOpen, onCloseMobil
           </div>
 
           <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-text-secondary)] shrink-0">
-            <ArrowLeftRight className="h-3.5 w-3.5" />
-            <span>Cambiar</span>
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Salir</span>
           </span>
         </button>
       </div>

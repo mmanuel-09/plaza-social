@@ -1,7 +1,7 @@
 import { Check, MessageSquare } from 'lucide-react';
 import { Avatar } from '../common/Avatar.jsx';
 
-export function ParticipantCard({ user, isActiveUser, onActivate, onStartMessage }) {
+export function ParticipantCard({ user, isActiveUser, onStartMessage }) {
   return (
     <article
       className={`participant-row ${isActiveUser ? 'participant-row-active' : ''}`}
@@ -21,26 +21,17 @@ export function ParticipantCard({ user, isActiveUser, onActivate, onStartMessage
         {isActiveUser ? (
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--color-success)]">
             <Check className="h-3.5 w-3.5" />
-            <span>Activo</span>
+            <span>Tu cuenta</span>
           </span>
         ) : (
-          <>
-            <button
-              type="button"
-              onClick={() => onActivate(user.id)}
-              className="min-h-[36px] rounded-lg border border-[var(--color-border)] bg-[var(--color-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-text-secondary)] transition-colors whitespace-nowrap"
-            >
-              Usar perfil
-            </button>
-            <button
-              type="button"
-              onClick={() => onStartMessage(user.id)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--color-text-primary)] px-3 py-1.5 text-xs font-medium text-[var(--color-bg)] hover:opacity-90 transition-opacity whitespace-nowrap"
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span>Mensaje</span>
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => onStartMessage(user.id)}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--color-text-primary)] px-3 py-1.5 text-xs font-medium text-[var(--color-bg)] transition-opacity hover:opacity-90 whitespace-nowrap"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            <span>Mensaje</span>
+          </button>
         )}
       </div>
     </article>

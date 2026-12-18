@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useActiveUser } from '../context/ActiveUserContext.jsx';
 
 /**
- * Hook para consultar, crear o eliminar participantes y resolver autores/remitentes por ID.
+ * Hook para consultar la cuenta autenticada y resolver autores/remitentes de datos simulados.
  */
 export function useUsers() {
   const {
@@ -12,11 +12,15 @@ export function useUsers() {
     activeUserId,
     availableParticipantsCount,
     isLoadingUsers,
+    isRestoringSession,
     usersError,
-    selectActiveUser,
-    createParticipant,
-    deleteParticipant,
-    clearActiveUser,
+    authError,
+    credentialToDisplay,
+    loginParticipant,
+    registerParticipant,
+    dismissCredential,
+    logout,
+    retrySession,
     reloadUsers,
     resetAllDemoData,
   } = useActiveUser();
@@ -36,11 +40,15 @@ export function useUsers() {
     activeUserId,
     availableParticipantsCount,
     isLoadingUsers,
+    isRestoringSession,
     usersError,
-    selectActiveUser,
-    createParticipant,
-    deleteParticipant,
-    clearActiveUser,
+    authError,
+    credentialToDisplay,
+    loginParticipant,
+    registerParticipant,
+    dismissCredential,
+    logout,
+    retrySession,
     reloadUsers,
     resetAllDemoData,
     getUserLabel,
