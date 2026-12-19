@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { conversationService, messageService } from '../services/index.js';
+import { useActiveUser } from '../context/ActiveUserContext.jsx';
 
 /**
  * Hook de mensajería privada.
@@ -13,6 +14,8 @@ function notifyConversationsUpdated() {
 }
 
 export function useMessaging(activeUserId) {
+  const { runWithCsrf } = useActiveUser();
+
   const [conversations, setConversations] = useState([]);
   const [activeConversation, setActiveConversation] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -68,7 +71,14 @@ export function useMessaging(activeUserId) {
     setError(null);
 
     try {
-      const list = await conversationService.getConversations(userId);
+      const response = await conversationService.getConversations();
+      const list = Array.isArray(response)
+        ? response
+        : response?.conversations;
+
+      if (!Array.isArray(list)) {
+        throw new Error('El servidor devolvió un listado de conversaciones inválido.');
+      }
 
       if (
         requestId !== conversationsRequestIdRef.current ||
@@ -77,7 +87,7 @@ export function useMessaging(activeUserId) {
         return;
       }
 
-      setConversations(Array.isArray(list) ? list : []);
+      setConversations(list);
     } catch (err) {
       if (
         requestId !== conversationsRequestIdRef.current ||
@@ -131,7 +141,12 @@ export function useMessaging(activeUserId) {
     setError(null);
 
     try {
-      const list = await messageService.getMessages(conversationId);
+      const response = await messageService.getMessages(conversationId);
+      const list = Array.isArray(response) ? response : response?.messages;
+
+      if (!Array.isArray(list)) {
+        throw new Error('El servidor devolvió un listado de mensajes inválido.');
+      }
 
       if (
         requestId !== messagesRequestIdRef.current ||
@@ -140,7 +155,7 @@ export function useMessaging(activeUserId) {
         return;
       }
 
-      setMessages(Array.isArray(list) ? list : []);
+      setMessages(list);
     } catch (err) {
       if (
         requestId !== messagesRequestIdRef.current ||
@@ -217,7 +232,20 @@ export function useMessaging(activeUserId) {
       if (!isCurrentContext(userId, conversationId)) return;
 
       if (userId) {
-        await messageService.markConversationAsRead(conversationId, userId);
+        try {
+          await runWithCsrf((csrfToken) =>
+            conversationService.markConversationAsRead(
+              conversationId,
+              userId,
+              csrfToken
+            )
+          );
+        } catch (err) {
+          if (isCurrentContext(userId, conversationId)) {
+            setError(err.message || 'No se pudo marcar la conversación como leída.');
+          }
+          return;
+        }
 
         if (!isCurrentContext(userId, conversationId)) return;
 
@@ -228,7 +256,7 @@ export function useMessaging(activeUserId) {
         notifyConversationsUpdated();
       }
     },
-    [activeUserId, loadConversations, loadMessagesForConversation]
+    [activeUserId, loadConversations, loadMessagesForConversation, runWithCsrf]
   );
 
   /**
@@ -267,9 +295,17 @@ export function useMessaging(activeUserId) {
         }
 
         if (!conversation) {
-          conversation = await conversationService.createConversation({
-            participantIds: [userId, participantId],
-          });
+          const response = await runWithCsrf((csrfToken) =>
+            conversationService.createConversation(
+              participantId,
+              csrfToken
+            )
+          );
+          conversation = response?.conversation || response;
+
+          if (!conversation || typeof conversation.id !== 'string') {
+            throw new Error('El servidor devolvió una conversación inválida.');
+          }
 
           if (
             requestId !== messagesRequestIdRef.current ||
@@ -285,7 +321,13 @@ export function useMessaging(activeUserId) {
         activeConversationIdRef.current = conversationId;
         setActiveConversation(conversation);
 
-        await messageService.markConversationAsRead(conversationId, userId);
+        await runWithCsrf((csrfToken) =>
+          conversationService.markConversationAsRead(
+            conversationId,
+            userId,
+            csrfToken
+          )
+        );
 
         if (
           requestId !== messagesRequestIdRef.current ||
@@ -294,7 +336,7 @@ export function useMessaging(activeUserId) {
           return null;
         }
 
-        const [loadedMessages] = await Promise.all([
+        const [messagesResponse] = await Promise.all([
           messageService.getMessages(conversationId),
           loadConversations(),
         ]);
@@ -306,7 +348,15 @@ export function useMessaging(activeUserId) {
           return null;
         }
 
-        setMessages(Array.isArray(loadedMessages) ? loadedMessages : []);
+        const loadedMessages = Array.isArray(messagesResponse)
+          ? messagesResponse
+          : messagesResponse?.messages;
+
+        if (!Array.isArray(loadedMessages)) {
+          throw new Error('El servidor devolvió un listado de mensajes inválido.');
+        }
+
+        setMessages(loadedMessages);
         notifyConversationsUpdated();
 
         return conversation;
@@ -330,7 +380,7 @@ export function useMessaging(activeUserId) {
         }
       }
     },
-    [activeUserId, loadConversations]
+    [activeUserId, loadConversations, runWithCsrf]
   );
 
   const sendMessage = useCallback(
@@ -346,10 +396,14 @@ export function useMessaging(activeUserId) {
       setError(null);
 
       try {
-        const created = await messageService.sendMessage(conversationId, {
-          senderId: userId,
-          content,
-        });
+        const response = await runWithCsrf((csrfToken) =>
+          messageService.sendMessage(conversationId, content, csrfToken)
+        );
+        const created = response?.message || response;
+
+        if (!created || typeof created.id !== 'string') {
+          throw new Error('El servidor devolvió un mensaje inválido.');
+        }
 
         if (!isCurrentContext(userId, conversationId)) return created;
 
@@ -373,7 +427,7 @@ export function useMessaging(activeUserId) {
         }
       }
     },
-    [activeConversation, activeUserId, loadConversations]
+    [activeConversation, activeUserId, loadConversations, runWithCsrf]
   );
 
   const deleteMessage = useCallback(

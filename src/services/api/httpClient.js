@@ -9,6 +9,23 @@ export class ApiError extends Error {
   }
 }
 
+export function unwrapApiData(payload, resource) {
+  if (
+    !payload ||
+    payload.success !== true ||
+    !payload.data ||
+    typeof payload.data !== 'object'
+  ) {
+    throw new ApiError(
+      `El servidor devolvió una respuesta de ${resource} inválida.`,
+      502,
+      payload
+    );
+  }
+
+  return payload.data;
+}
+
 /**
  * Cliente HTTP reutilizable basado en Fetch API.
  * Centraliza la URL base, encabezados JSON, manejo de errores y parseo de respuestas.

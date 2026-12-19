@@ -1,6 +1,7 @@
 /**
  * Configuración centralizada de la capa de servicios.
- * La autenticación siempre utiliza el backend; el resto de funcionalidades sigue simulada.
+ * La autenticación, las publicaciones y la mensajería privada utilizan el backend.
+ * Las funcionalidades auxiliares todavía pueden usar servicios simulados.
  */
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
