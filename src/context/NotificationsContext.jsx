@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useCallback,
@@ -81,7 +80,7 @@ export function NotificationsProvider({ children }) {
 
       try {
         const summary =
-          await messageService.getUnreadSummary(requestedUserId);
+          await messageService.getUnreadSummary();
 
         if (!isCurrentRequest()) return;
 
@@ -112,7 +111,7 @@ export function NotificationsProvider({ children }) {
           );
 
           const updatedSummary =
-            await messageService.getUnreadSummary(requestedUserId);
+            await messageService.getUnreadSummary();
 
           if (!isCurrentRequest()) return;
 

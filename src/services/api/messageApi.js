@@ -3,6 +3,7 @@ import { httpClient, unwrapApiData } from './httpClient.js';
 /**
  * Contrato HTTP para Mensajes Privados y Estado de Lectura:
  * - GET    /api/conversations/:id/messages
+ * - GET    /api/conversations/unread-summary
  * - POST   /api/conversations/:id/messages
  * - PATCH  /api/conversations/:id/read
  * - DELETE /api/messages/:id
@@ -12,6 +13,7 @@ export const messageApi = {
     const response = await httpClient.get(
       `/api/conversations/${encodeURIComponent(conversationId)}/messages`
     );
+
     return unwrapApiData(response, 'mensajes');
   },
 
@@ -21,6 +23,7 @@ export const messageApi = {
       { content },
       { headers: { 'X-CSRF-Token': csrfToken } }
     );
+
     return unwrapApiData(response, 'mensaje');
   },
 
@@ -32,7 +35,11 @@ export const messageApi = {
   },
 
   async getUnreadSummary() {
-    return { totalUnread: 0, byConversation: {}, unreadMessages: [] };
+    const response = await httpClient.get(
+      '/api/conversations/unread-summary'
+    );
+
+    return unwrapApiData(response, 'resumen de mensajes no leídos');
   },
 
   async deleteMessage(id) {
