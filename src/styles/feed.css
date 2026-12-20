@@ -2,12 +2,17 @@
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 16px;
-  padding: 14px 16px 12px;
-  transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  padding: 16px 18px 14px;
+  transition:
+    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .feed-composer-box:focus-within {
-  border-color: var(--color-text-secondary);
+  background-color: var(--color-elevated);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
 
 .feed-textarea {
@@ -17,7 +22,7 @@
   border: none;
   padding: 2px 0;
   font-size: 15px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--color-text-primary);
 }
 
@@ -37,18 +42,27 @@
   border-radius: 12px;
   padding: 10px 12px;
   font-size: 15px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--color-text-primary);
+  transition:
+    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .feed-edit-textarea:focus {
   outline: none;
-  border-color: var(--color-text-secondary);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
 
 .feed-stream-item {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 14px;
-  padding: 18px 20px;
+  border-radius: 16px;
+  padding: 20px 22px;
+  transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.feed-stream-item:hover {
+  border-color: #3f3832;
 }

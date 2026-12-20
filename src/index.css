@@ -9,13 +9,22 @@
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Paleta monocromática principal (Dark Mode permanente) */
-  --color-bg: #000000;
-  --color-surface: #171717;
-  --color-elevated: #262626;
-  --color-border: #333333;
-  --color-text-primary: #ffffff;
-  --color-text-secondary: #a3a3a3;
+  /* Paleta cálida principal: Carbón + Ámbar/Cobre (Dark Mode permanente) */
+  --color-bg: #11100f;
+  --color-surface: #181614;
+  --color-elevated: #201d1a;
+  --color-border: #2e2a26;
+  --color-text-primary: #f2ede6;
+  --color-text-secondary: #a39b91;
+
+  /* Acento propio (sin azul, violeta ni verde de redes conocidas) */
+  --color-accent: #d97736;
+  --color-accent-hover: #e5894a;
+  --color-accent-soft: rgba(217, 119, 54, 0.14);
+
+  /* Superficies específicas para mensajería */
+  --color-bubble-own: #2e2219;
+  --color-bubble-own-border: #6b4429;
 
   /* Colores reservados exclusivamente para estados y alertas */
   --color-danger: #ef4444;
@@ -45,6 +54,30 @@
   .font-mono-tabular {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Scrollbars finas y discretas a tono con el carbón */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--color-border);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: #463f38;
   }
 }
 
