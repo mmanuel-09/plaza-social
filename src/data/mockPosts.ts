@@ -1,8 +1,10 @@
+import type { Post } from '../types/models';
+
 /**
  * Publicaciones iniciales del muro general.
  * Completamente separadas de la mensajería privada.
  */
-export const MOCK_POSTS = [
+export const MOCK_POSTS: Post[] = [
   {
     id: 'post_104',
     authorId: 'usr_04',

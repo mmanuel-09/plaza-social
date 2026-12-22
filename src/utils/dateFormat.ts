@@ -1,7 +1,7 @@
 /**
  * Formatea una fecha ISO-8601 a fecha y hora legible en español (ej: "16 dic 2026, 10:45").
  */
-export function formatDateTime(isoString) {
+export function formatDateTime(isoString?: string | null): string {
   if (!isoString) return '';
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return '';
@@ -19,7 +19,7 @@ export function formatDateTime(isoString) {
 /**
  * Formatea solo la hora (ej: "10:45") para mensajes agrupados en una conversación.
  */
-export function formatTime(isoString) {
+export function formatTime(isoString?: string | null): string {
   if (!isoString) return '';
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return '';
@@ -34,7 +34,7 @@ export function formatTime(isoString) {
 /**
  * Devuelve una referencia relativa corta cuando la fecha es reciente, o fecha corta si es anterior.
  */
-export function formatRelativeTime(isoString) {
+export function formatRelativeTime(isoString?: string | null): string {
   if (!isoString) return '';
   const date = new Date(isoString);
   const timestamp = date.getTime();

@@ -1,16 +1,24 @@
+// `import type` trae solo el contrato (la forma de los datos) para que TypeScript valide.
+// Como lo exige `isolatedModules`, esta línea desaparece por completo al compilar con Vite.
+import type { Message } from '../types/models';
+
 /**
  * Mensajes privados iniciales.
  * Cada mensaje pertenece estrictamente a un conversationId y nunca se mezcla con el muro público.
  * `readBy` registra los IDs de participantes que ya leyeron el mensaje (el remitente siempre está incluido).
  */
-export const MOCK_MESSAGES = [
+
+// `: Message[]` indica que esta constante es un arreglo donde CADA elemento debe cumplir
+// con la interfaz `Message` (id, conversationId, senderId, content, createdAt y readBy).
+// Si falta un campo, sobra uno mal escrito o cambias el tipo (ej. un número en `readBy`), `tsc` avisa.
+export const MOCK_MESSAGES: Message[] = [
   {
     id: 'msg_01',
-    conversationId: 'conv_01',
-    senderId: 'usr_01',
+    conversationId: 'conv_01', // string: vincula el mensaje con una conversación privada
+    senderId: 'usr_01', // string: participante que envió el mensaje
     content: 'Hola Mateo, ¿ya pudiste revisar el formato de fechas que espera el frontend?',
-    createdAt: '2026-12-15T19:05:00.000Z',
-    readBy: ['usr_01', 'usr_02'],
+    createdAt: '2026-12-15T19:05:00.000Z', // string ISO-8601 en UTC (coincide con formatDateTime)
+    readBy: ['usr_01', 'usr_02'], // string[]: solo acepta textos (IDs de usuarios que ya lo leyeron)
   },
   {
     id: 'msg_02',
@@ -26,7 +34,7 @@ export const MOCK_MESSAGES = [
     senderId: 'usr_01',
     content: 'Perfecto, con eso las burbujas y el orden del historial quedan consistentes.',
     createdAt: '2026-12-16T09:50:00.000Z',
-    readBy: ['usr_01'],
+    readBy: ['usr_01'], // Solo lo leyó el remitente: útil para detectar mensajes pendientes
   },
   {
     id: 'msg_04',

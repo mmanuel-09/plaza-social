@@ -1,9 +1,11 @@
+import type { User } from '../types/models';
+
 /**
  * Participantes iniciales de prueba.
  * Cada usuario posee un ID único independiente de su nombre y apodo.
  * Los avatares visuales se generan automáticamente a partir de las iniciales del nombre.
  */
-export const MOCK_USERS = [
+export const MOCK_USERS: User[] = [
   {
     id: 'usr_01',
     name: 'Sofía Mendoza',
