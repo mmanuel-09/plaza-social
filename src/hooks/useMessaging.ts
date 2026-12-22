@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Conversation, Message } from '../types/models';
 import { conversationService, messageService } from '../services/index.js';
 import { useActiveUser } from '../context/ActiveUserContext.jsx';
 
@@ -7,30 +8,37 @@ import { useActiveUser } from '../context/ActiveUserContext.jsx';
  * Mantiene estrictamente separadas las conversaciones del muro público, evita duplicar
  * conversaciones entre los mismos dos participantes y actualiza el estado de lectura.
  */
-function notifyConversationsUpdated() {
+function notifyConversationsUpdated(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('plaza:conversations-updated'));
   }
 }
 
-export function useMessaging(activeUserId) {
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return fallback;
+}
+
+export function useMessaging(activeUserId?: string | null) {
   const { runWithCsrf } = useActiveUser();
 
-  const [conversations, setConversations] = useState([]);
-  const [activeConversation, setActiveConversation] = useState(null);
-  const [messages, setMessages] = useState([]);
-  const [isLoadingConversations, setIsLoadingConversations] = useState(true);
-  const [isLoadingMessages, setIsLoadingMessages] = useState(false);
-  const [isSending, setIsSending] = useState(false);
-  const [error, setError] = useState(null);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [isLoadingConversations, setIsLoadingConversations] = useState<boolean>(true);
+  const [isLoadingMessages, setIsLoadingMessages] = useState<boolean>(false);
+  const [isSending, setIsSending] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Referencias para identificar el contexto vigente de las operaciones asíncronas.
-  const activeUserIdRef = useRef(activeUserId);
-  const activeConversationIdRef = useRef(activeConversation?.id ?? null);
+  const activeUserIdRef = useRef<string | null | undefined>(activeUserId);
+  const activeConversationIdRef = useRef<string | null>(activeConversation?.id ?? null);
 
   // Identificadores para descartar respuestas de cargas anteriores.
-  const conversationsRequestIdRef = useRef(0);
-  const messagesRequestIdRef = useRef(0);
+  const conversationsRequestIdRef = useRef<number>(0);
+  const messagesRequestIdRef = useRef<number>(0);
 
   // Mantiene sincronizada la referencia del usuario.
   useEffect(() => {
@@ -42,15 +50,18 @@ export function useMessaging(activeUserId) {
     activeConversationIdRef.current = activeConversation?.id ?? null;
   }, [activeConversation?.id]);
 
-  const isCurrentUser = (userId) => activeUserIdRef.current === userId;
+  const isCurrentUser = (userId: string | null | undefined): boolean =>
+    activeUserIdRef.current === userId;
 
-  const isCurrentConversation = (conversationId) =>
+  const isCurrentConversation = (conversationId: string | null | undefined): boolean =>
     activeConversationIdRef.current === conversationId;
 
-  const isCurrentContext = (userId, conversationId) =>
-    isCurrentUser(userId) && isCurrentConversation(conversationId);
+  const isCurrentContext = (
+    userId: string | null | undefined,
+    conversationId: string | null | undefined,
+  ): boolean => isCurrentUser(userId) && isCurrentConversation(conversationId);
 
-  const loadConversations = useCallback(async () => {
+  const loadConversations = useCallback(async (): Promise<void> => {
     const requestId = ++conversationsRequestIdRef.current;
     const userId = activeUserId;
 
@@ -96,7 +107,7 @@ export function useMessaging(activeUserId) {
         return;
       }
 
-      setError(err.message || 'No se pudieron cargar las conversaciones privadas.');
+      setError(getErrorMessage(err, 'No se pudieron cargar las conversaciones privadas.'));
     } finally {
       if (
         requestId === conversationsRequestIdRef.current &&
@@ -116,100 +127,114 @@ export function useMessaging(activeUserId) {
     setMessages([]);
     setIsLoadingMessages(false);
     setIsSending(false);
-    loadConversations();
+    void loadConversations();
   }, [loadConversations]);
 
-  const loadMessagesForConversation = useCallback(async (conversationId) => {
-    const requestId = ++messagesRequestIdRef.current;
-    const userId = activeUserIdRef.current;
+  const loadMessagesForConversation = useCallback(
+    async (conversationId?: string | null): Promise<void> => {
+      const requestId = ++messagesRequestIdRef.current;
+      const userId = activeUserIdRef.current;
 
-    if (!conversationId) {
-      if (
-        requestId !== messagesRequestIdRef.current ||
-        !isCurrentUser(userId) ||
-        !isCurrentConversation(conversationId)
-      ) {
-        return;
-      }
+      if (!conversationId) {
+        if (
+          requestId !== messagesRequestIdRef.current ||
+          !isCurrentUser(userId) ||
+          !isCurrentConversation(conversationId)
+        ) {
+          return;
+        }
 
-      setMessages([]);
-      setIsLoadingMessages(false);
-      return;
-    }
-
-    setIsLoadingMessages(true);
-    setError(null);
-
-    try {
-      const response = await messageService.getMessages(conversationId);
-      const list = Array.isArray(response) ? response : response?.messages;
-
-      if (!Array.isArray(list)) {
-        throw new Error('El servidor devolvió un listado de mensajes inválido.');
-      }
-
-      if (
-        requestId !== messagesRequestIdRef.current ||
-        !isCurrentContext(userId, conversationId)
-      ) {
-        return;
-      }
-
-      setMessages(list);
-    } catch (err) {
-      if (
-        requestId !== messagesRequestIdRef.current ||
-        !isCurrentContext(userId, conversationId)
-      ) {
-        return;
-      }
-
-      setError(err.message || 'No se pudieron cargar los mensajes de la conversación.');
-    } finally {
-      if (
-        requestId === messagesRequestIdRef.current &&
-        isCurrentContext(userId, conversationId)
-      ) {
+        setMessages([]);
         setIsLoadingMessages(false);
+        return;
       }
-    }
-  }, []);
+
+      setIsLoadingMessages(true);
+      setError(null);
+
+      try {
+        const response = await messageService.getMessages(conversationId);
+        const list = Array.isArray(response) ? response : response?.messages;
+
+        if (!Array.isArray(list)) {
+          throw new Error('El servidor devolvió un listado de mensajes inválido.');
+        }
+
+        if (
+          requestId !== messagesRequestIdRef.current ||
+          !isCurrentContext(userId, conversationId)
+        ) {
+          return;
+        }
+
+        setMessages(list);
+      } catch (err) {
+        if (
+          requestId !== messagesRequestIdRef.current ||
+          !isCurrentContext(userId, conversationId)
+        ) {
+          return;
+        }
+
+        setError(getErrorMessage(err, 'No se pudieron cargar los mensajes de la conversación.'));
+      } finally {
+        if (
+          requestId === messagesRequestIdRef.current &&
+          isCurrentContext(userId, conversationId)
+        ) {
+          setIsLoadingMessages(false);
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    const handleActiveMessagesUpdated = (event) => {
-      const targetId = event?.detail?.conversationId;
+    // `addEventListener` entrega un `Event` genérico: validamos `instanceof CustomEvent`
+    // y que `detail.conversationId` sea string antes de leerlo.
+    const handleActiveMessagesUpdated = (event: Event): void => {
+      if (!(event instanceof CustomEvent)) return;
+
+      const detail: unknown = event.detail;
+      const targetId =
+        typeof detail === 'object' &&
+        detail !== null &&
+        'conversationId' in detail &&
+        typeof detail.conversationId === 'string'
+          ? detail.conversationId
+          : null;
 
       if (targetId && activeConversation?.id === targetId) {
-        loadMessagesForConversation(targetId);
-        loadConversations();
+        void loadMessagesForConversation(targetId);
+        void loadConversations();
       }
     };
 
-    const handleStorage = () => {
-      loadConversations();
+    const handleStorage = (): void => {
+      void loadConversations();
 
       if (activeConversation?.id) {
-        loadMessagesForConversation(activeConversation.id);
+        void loadMessagesForConversation(activeConversation.id);
       }
     };
 
     window.addEventListener(
       'plaza:active-conversation-messages-updated',
-      handleActiveMessagesUpdated
+      handleActiveMessagesUpdated,
     );
     window.addEventListener('storage', handleStorage);
 
     return () => {
       window.removeEventListener(
         'plaza:active-conversation-messages-updated',
-        handleActiveMessagesUpdated
+        handleActiveMessagesUpdated,
       );
       window.removeEventListener('storage', handleStorage);
     };
   }, [activeConversation?.id, loadConversations, loadMessagesForConversation]);
 
   const selectConversation = useCallback(
-    async (conversation) => {
+    async (conversation?: Conversation | null): Promise<void> => {
       const userId = activeUserId;
 
       if (!conversation) {
@@ -237,12 +262,12 @@ export function useMessaging(activeUserId) {
             conversationService.markConversationAsRead(
               conversationId,
               userId,
-              csrfToken
-            )
+              csrfToken,
+            ),
           );
         } catch (err) {
           if (isCurrentContext(userId, conversationId)) {
-            setError(err.message || 'No se pudo marcar la conversación como leída.');
+            setError(getErrorMessage(err, 'No se pudo marcar la conversación como leída.'));
           }
           return;
         }
@@ -256,7 +281,7 @@ export function useMessaging(activeUserId) {
         notifyConversationsUpdated();
       }
     },
-    [activeUserId, loadConversations, loadMessagesForConversation, runWithCsrf]
+    [activeUserId, loadConversations, loadMessagesForConversation, runWithCsrf],
   );
 
   /**
@@ -266,7 +291,7 @@ export function useMessaging(activeUserId) {
    * 3. Si no existe, crea una única conversación nueva.
    */
   const openChatWithParticipant = useCallback(
-    async (participantId) => {
+    async (participantId?: string | null): Promise<Conversation | null> => {
       const userId = activeUserId;
 
       if (!userId || !participantId || userId === participantId) {
@@ -279,12 +304,12 @@ export function useMessaging(activeUserId) {
       setIsLoadingMessages(true);
       setError(null);
 
-      let conversationId = null;
+      let conversationId: string | null = null;
 
       try {
         let conversation = await conversationService.getConversationByParticipants(
           userId,
-          participantId
+          participantId,
         );
 
         if (
@@ -298,14 +323,20 @@ export function useMessaging(activeUserId) {
           const response = await runWithCsrf((csrfToken) =>
             conversationService.createConversation(
               participantId,
-              csrfToken
-            )
+              csrfToken,
+            ),
           );
-          conversation = response?.conversation || response;
+          // Narrowing sobre `CreatedConversationPayload`: si trae `.conversation`, la extrae.
+          const created =
+            response && 'conversation' in response
+              ? response.conversation
+              : response;
 
-          if (!conversation || typeof conversation.id !== 'string') {
+          if (!created || typeof created.id !== 'string') {
             throw new Error('El servidor devolvió una conversación inválida.');
           }
+
+          conversation = created;
 
           if (
             requestId !== messagesRequestIdRef.current ||
@@ -315,35 +346,38 @@ export function useMessaging(activeUserId) {
           }
         }
 
-        conversationId = conversation.id;
+        // Guardamos el ID en una `const` (`string`) porque TypeScript no conserva el narrowing
+        // de una variable `let` dentro de los callbacks de `runWithCsrf`.
+        const resolvedConversationId = conversation.id;
+        conversationId = resolvedConversationId;
 
         // Actualización inmediata de la conversación activa.
-        activeConversationIdRef.current = conversationId;
+        activeConversationIdRef.current = resolvedConversationId;
         setActiveConversation(conversation);
 
         await runWithCsrf((csrfToken) =>
           conversationService.markConversationAsRead(
-            conversationId,
+            resolvedConversationId,
             userId,
-            csrfToken
-          )
+            csrfToken,
+          ),
         );
 
         if (
           requestId !== messagesRequestIdRef.current ||
-          !isCurrentContext(userId, conversationId)
+          !isCurrentContext(userId, resolvedConversationId)
         ) {
           return null;
         }
 
         const [messagesResponse] = await Promise.all([
-          messageService.getMessages(conversationId),
+          messageService.getMessages(resolvedConversationId),
           loadConversations(),
         ]);
 
         if (
           requestId !== messagesRequestIdRef.current ||
-          !isCurrentContext(userId, conversationId)
+          !isCurrentContext(userId, resolvedConversationId)
         ) {
           return null;
         }
@@ -366,7 +400,7 @@ export function useMessaging(activeUserId) {
           isCurrentUser(userId) &&
           (!conversationId || isCurrentContext(userId, conversationId))
         ) {
-          setError(err.message || 'No se pudo iniciar la conversación privada.');
+          setError(getErrorMessage(err, 'No se pudo iniciar la conversación privada.'));
         }
 
         return null;
@@ -380,11 +414,11 @@ export function useMessaging(activeUserId) {
         }
       }
     },
-    [activeUserId, loadConversations, runWithCsrf]
+    [activeUserId, loadConversations, runWithCsrf],
   );
 
   const sendMessage = useCallback(
-    async (content) => {
+    async (content: string): Promise<Message> => {
       const userId = activeUserId;
       const conversationId = activeConversation?.id;
 
@@ -397,9 +431,10 @@ export function useMessaging(activeUserId) {
 
       try {
         const response = await runWithCsrf((csrfToken) =>
-          messageService.sendMessage(conversationId, content, csrfToken)
+          messageService.sendMessage(conversationId, content, csrfToken),
         );
-        const created = response?.message || response;
+        const created =
+          response && 'message' in response ? response.message : response;
 
         if (!created || typeof created.id !== 'string') {
           throw new Error('El servidor devolvió un mensaje inválido.');
@@ -417,7 +452,7 @@ export function useMessaging(activeUserId) {
         return created;
       } catch (err) {
         if (isCurrentContext(userId, conversationId)) {
-          setError(err.message || 'No se pudo enviar el mensaje privado.');
+          setError(getErrorMessage(err, 'No se pudo enviar el mensaje privado.'));
         }
 
         throw err;
@@ -427,11 +462,11 @@ export function useMessaging(activeUserId) {
         }
       }
     },
-    [activeConversation, activeUserId, loadConversations, runWithCsrf]
+    [activeConversation, activeUserId, loadConversations, runWithCsrf],
   );
 
   const deleteMessage = useCallback(
-    async (messageId) => {
+    async (messageId: string): Promise<void> => {
       const userId = activeUserId;
       const conversationId = activeConversation?.id ?? null;
 
@@ -440,7 +475,8 @@ export function useMessaging(activeUserId) {
       setError(null);
 
       try {
-        await messageService.deleteMessage(messageId, userId);
+        // Quitamos el segundo argumento (`userId`) porque `messageApi.deleteMessage` solo recibe `id`.
+        await messageService.deleteMessage(messageId);
 
         if (!isCurrentContext(userId, conversationId)) return;
 
@@ -453,13 +489,13 @@ export function useMessaging(activeUserId) {
         notifyConversationsUpdated();
       } catch (err) {
         if (isCurrentContext(userId, conversationId)) {
-          setError(err.message || 'No se pudo eliminar el mensaje.');
+          setError(getErrorMessage(err, 'No se pudo eliminar el mensaje.'));
         }
 
         throw err;
       }
     },
-    [activeUserId, activeConversation, loadConversations]
+    [activeUserId, activeConversation, loadConversations],
   );
 
   return {
@@ -470,7 +506,7 @@ export function useMessaging(activeUserId) {
     isLoadingMessages,
     isSending,
     error,
-    clearError: () => setError(null),
+    clearError: (): void => setError(null),
     reloadConversations: loadConversations,
     selectConversation,
     openChatWithParticipant,

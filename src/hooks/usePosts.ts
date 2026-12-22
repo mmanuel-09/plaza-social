@@ -1,22 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { Post } from '../types/models';
 import { postService } from '../services/index.js';
 import { useActiveUser } from '../context/ActiveUserContext.jsx';
+
+// En modo `strict`, el valor de un `catch` siempre es `unknown`.
+// `instanceof Error` comprueba en ejecución que exista `.message` antes de leerlo
+// (sirve tanto para `Error` común como para `ApiError`, porque hereda de `Error`).
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return fallback;
+}
 
 /**
  * Hook de gestión del muro general.
  * Las publicaciones se obtienen y almacenan en el backend.
  * Las operaciones de escritura utilizan el mecanismo CSRF del contexto.
  */
-export function usePosts(activeUserId) {
+export function usePosts(activeUserId?: string | null) {
   const { runWithCsrf } = useActiveUser();
 
-  const [posts, setPosts] = useState([]);
-  const [nextCursor, setNextCursor] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState(null);
+  // Indicar los tipos genéricos evita que TypeScript infiera `never[]` o `null` fijo.
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const loadPosts = useCallback(async () => {
+  const loadPosts = useCallback(async (): Promise<void> => {
     if (!activeUserId) {
       setPosts([]);
       setNextCursor(null);
@@ -37,21 +49,21 @@ export function usePosts(activeUserId) {
 
       setPosts(page.posts);
       setNextCursor(
-        typeof page.nextCursor === 'string' ? page.nextCursor : null
+        typeof page.nextCursor === 'string' ? page.nextCursor : null,
       );
     } catch (err) {
-      setError(err.message || 'No se pudieron cargar las publicaciones del muro.');
+      setError(getErrorMessage(err, 'No se pudieron cargar las publicaciones del muro.'));
     } finally {
       setIsLoading(false);
     }
   }, [activeUserId]);
 
   useEffect(() => {
-    loadPosts();
+    void loadPosts();
   }, [loadPosts]);
 
   const createPost = useCallback(
-    async (content) => {
+    async (content: string): Promise<Post> => {
       if (!activeUserId) {
         throw new Error('Inicia sesión antes de publicar.');
       }
@@ -60,8 +72,10 @@ export function usePosts(activeUserId) {
       setError(null);
 
       try {
+        // Como `postApi.createPost` devuelve `ApiResponse<Post>` y `runWithCsrf` es genérico,
+        // `created` queda inferido como `Post | undefined`.
         const response = await runWithCsrf((csrfToken) =>
-          postService.createPost(content, csrfToken)
+          postService.createPost(content, csrfToken),
         );
 
         const created = response?.data;
@@ -70,25 +84,26 @@ export function usePosts(activeUserId) {
           throw new Error('El servidor devolvió una publicación inválida.');
         }
 
+        // Tras el `if`, TypeScript ya sabe que `created` es `Post` (sin `undefined`).
         setPosts((prev) => [created, ...prev]);
         return created;
       } catch (err) {
-        setError(err.message || 'No se pudo crear la publicación.');
+        setError(getErrorMessage(err, 'No se pudo crear la publicación.'));
         throw err;
       } finally {
         setIsSubmitting(false);
       }
     },
-    [activeUserId, runWithCsrf]
+    [activeUserId, runWithCsrf],
   );
 
   const updatePost = useCallback(
-    async (postId, content) => {
+    async (postId: string, content: string): Promise<Post> => {
       setError(null);
 
       try {
         const response = await runWithCsrf((csrfToken) =>
-          postService.updatePost(postId, content, csrfToken)
+          postService.updatePost(postId, content, csrfToken),
         );
 
         const updated = response?.data;
@@ -98,36 +113,34 @@ export function usePosts(activeUserId) {
         }
 
         setPosts((prev) =>
-          prev.map((post) => (post.id === postId ? updated : post))
+          prev.map((post) => (post.id === postId ? updated : post)),
         );
 
         return updated;
       } catch (err) {
-        setError(err.message || 'No se pudo actualizar la publicación.');
+        setError(getErrorMessage(err, 'No se pudo actualizar la publicación.'));
         throw err;
       }
     },
-    [runWithCsrf]
+    [runWithCsrf],
   );
 
   const deletePost = useCallback(
-    async (postId) => {
+    async (postId: string): Promise<void> => {
       setError(null);
 
       try {
         await runWithCsrf((csrfToken) =>
-          postService.deletePost(postId, csrfToken)
+          postService.deletePost(postId, csrfToken),
         );
 
-        setPosts((prev) =>
-          prev.filter((post) => post.id !== postId)
-        );
+        setPosts((prev) => prev.filter((post) => post.id !== postId));
       } catch (err) {
-        setError(err.message || 'No se pudo eliminar la publicación.');
+        setError(getErrorMessage(err, 'No se pudo eliminar la publicación.'));
         throw err;
       }
     },
-    [runWithCsrf]
+    [runWithCsrf],
   );
 
   return {
@@ -136,7 +149,7 @@ export function usePosts(activeUserId) {
     isLoading,
     isSubmitting,
     error,
-    clearError: () => setError(null),
+    clearError: (): void => setError(null),
     reloadPosts: loadPosts,
     createPost,
     updatePost,

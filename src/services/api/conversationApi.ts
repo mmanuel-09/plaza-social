@@ -1,12 +1,16 @@
 import type { Conversation } from '../../types/models';
-import type { ConversationsPayload } from '../../types/api';
+// Importamos el tipo nuevo que ya agregaste en src/types/api.ts
+import type {
+  ConversationsPayload,
+  CreatedConversationPayload,
+} from '../../types/api';
 import { httpClient, unwrapApiData } from './httpClient.js';
 
 /**
  * Contrato HTTP para Conversaciones Privadas:
- * - GET  /api/conversations
- * - GET  /api/conversations/:id
- * - POST /api/conversations
+ * - GET   /api/conversations
+ * - GET   /api/conversations/:id
+ * - POST  /api/conversations
  * - PATCH /api/conversations/:id/read
  */
 export const conversationApi = {
@@ -20,8 +24,6 @@ export const conversationApi = {
     participantId: string,
   ): Promise<Conversation | null> {
     const response = await this.getConversations();
-    // Narrowing sobre la unión ConversationsPayload:
-    // si es arreglo lo usamos directo; si no, TypeScript ya sabe que existe `.conversations`.
     const conversations = Array.isArray(response)
       ? response
       : response?.conversations;
@@ -40,10 +42,12 @@ export const conversationApi = {
     );
   },
 
+  // Cambio clave: ahora devuelve CreatedConversationPayload porque la respuesta
+  // puede venir como la conversación directa o como { conversation: ... }.
   async createConversation(
     participantId: string,
     csrfToken: string,
-  ): Promise<Conversation> {
+  ): Promise<CreatedConversationPayload> {
     if (
       typeof participantId !== 'string' ||
       !/^[\da-f]{24}$/i.test(participantId)
@@ -58,7 +62,7 @@ export const conversationApi = {
         headers: { 'X-CSRF-Token': csrfToken },
       },
     );
-    return unwrapApiData<Conversation>(response, 'conversación');
+    return unwrapApiData<CreatedConversationPayload>(response, 'conversación');
   },
 
   async getConversationById(id: string): Promise<Conversation> {
