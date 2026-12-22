@@ -1,3 +1,5 @@
+import type { Conversation } from '../../types/models';
+import type { ConversationsPayload } from '../../types/api';
 import { httpClient, unwrapApiData } from './httpClient.js';
 
 /**
@@ -8,13 +10,18 @@ import { httpClient, unwrapApiData } from './httpClient.js';
  * - PATCH /api/conversations/:id/read
  */
 export const conversationApi = {
-  async getConversations() {
+  async getConversations(): Promise<ConversationsPayload> {
     const response = await httpClient.get('/api/conversations');
-    return unwrapApiData(response, 'conversaciones');
+    return unwrapApiData<ConversationsPayload>(response, 'conversaciones');
   },
 
-  async getConversationByParticipants(userId, participantId) {
+  async getConversationByParticipants(
+    userId: string,
+    participantId: string,
+  ): Promise<Conversation | null> {
     const response = await this.getConversations();
+    // Narrowing sobre la unión ConversationsPayload:
+    // si es arreglo lo usamos directo; si no, TypeScript ya sabe que existe `.conversations`.
     const conversations = Array.isArray(response)
       ? response
       : response?.conversations;
@@ -28,12 +35,15 @@ export const conversationApi = {
         (conv) =>
           Array.isArray(conv.participantIds) &&
           conv.participantIds.includes(userId) &&
-          conv.participantIds.includes(participantId)
+          conv.participantIds.includes(participantId),
       ) || null
     );
   },
 
-  async createConversation(participantId, csrfToken) {
+  async createConversation(
+    participantId: string,
+    csrfToken: string,
+  ): Promise<Conversation> {
     if (
       typeof participantId !== 'string' ||
       !/^[\da-f]{24}$/i.test(participantId)
@@ -46,25 +56,29 @@ export const conversationApi = {
       { participantId },
       {
         headers: { 'X-CSRF-Token': csrfToken },
-      }
+      },
     );
-    return unwrapApiData(response, 'conversación');
+    return unwrapApiData<Conversation>(response, 'conversación');
   },
 
-  async getConversationById(id) {
+  async getConversationById(id: string): Promise<Conversation> {
     const response = await httpClient.get(
-      `/api/conversations/${encodeURIComponent(id)}`
+      `/api/conversations/${encodeURIComponent(id)}`,
     );
-    return unwrapApiData(response, 'conversación');
+    return unwrapApiData<Conversation>(response, 'conversación');
   },
 
-  async markConversationAsRead(conversationId, userId, csrfToken) {
+  async markConversationAsRead(
+    conversationId: string,
+    userId: string,
+    csrfToken: string,
+  ): Promise<unknown> {
     return httpClient.patch(
       `/api/conversations/${encodeURIComponent(conversationId)}/read`,
       { userId },
       {
         headers: { 'X-CSRF-Token': csrfToken },
-      }
+      },
     );
   },
 };
