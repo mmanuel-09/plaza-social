@@ -1,26 +1,49 @@
-import { useState } from 'react';
-import { Avatar } from '../common/Avatar.jsx';
+import { useState, type FormEvent } from 'react';
+import type { Post, User } from '../../types/models';
+import { Avatar } from '../common/Avatar.js';
 import { formatDateTime } from '../../utils/dateFormat.js';
 
-export function PostCard({ post, author, isOwner, onUpdate, onRequestDelete }) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [draftContent, setDraftContent] = useState(post.content);
-  const [isSaving, setIsSaving] = useState(false);
-  const [editError, setEditError] = useState('');
+export interface PostCardProps {
+  // Si el backend renombra algún campo de Post (content, createdAt, authorId), tsc frena acá.
+  post: Post;
+  // Puede faltar si el autor todavía no está en `usersById`: obliga a usar `author?.name`.
+  author?: Pick<User, 'id' | 'name'> | null;
+  // Obligatorio: si se omite, los botones de editar/eliminar quedarían siempre ocultos.
+  isOwner: boolean;
+  // Acepta funciones async como `updatePost` (Promise<Post>) y valida el orden `(postId, content)`.
+  onUpdate: (postId: string, content: string) => void | Promise<unknown>;
+  // Si un padre espera solo `postId: string` en vez de todo el objeto `Post`, falla al compilar.
+  onRequestDelete: (post: Post) => void;
+}
 
-  const handleStartEdit = () => {
+export function PostCard({
+  post,
+  author,
+  isOwner,
+  onUpdate,
+  onRequestDelete,
+}: PostCardProps) {
+  const [isEditing, setIsEditing] = useState<boolean>(false);
+  const [draftContent, setDraftContent] = useState<string>(post.content);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [editError, setEditError] = useState<string>('');
+
+  const handleStartEdit = (): void => {
     setDraftContent(post.content);
     setEditError('');
     setIsEditing(true);
   };
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = (): void => {
     setDraftContent(post.content);
     setEditError('');
     setIsEditing(false);
   };
 
-  const handleSaveEdit = async (event) => {
+  // Sin FormEvent<HTMLFormElement>, `event` queda sin tipo (TS7006) y no protege `preventDefault()`.
+  const handleSaveEdit = async (
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
     event.preventDefault();
     if (!draftContent.trim()) {
       setEditError('La publicación no puede quedar vacía.');
@@ -33,12 +56,18 @@ export function PostCard({ post, author, isOwner, onUpdate, onRequestDelete }) {
       await onUpdate(post.id, draftContent);
       setIsEditing(false);
     } catch (err) {
-      setEditError(err.message || 'No se pudo guardar la edición.');
+      // En `strict`, `err` es `unknown`: sin `instanceof Error`, leer `err.message` rompe con TS18046.
+      setEditError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'No se pudo guardar la edición.',
+      );
     } finally {
       setIsSaving(false);
     }
   };
 
+  // Si `authorName` no figura en `Post` dentro de `src/types/models.ts`, tsc lo marcará aquí.
   const authorName = author?.name || post.authorName || `Usuario (${post.authorId})`;
 
   return (

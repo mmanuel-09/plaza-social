@@ -13,6 +13,7 @@ export interface Post {
   content: string;
   createdAt: string;
   updatedAt: string | null;
+  authorName?: string;
 }
 
 export interface Conversation {

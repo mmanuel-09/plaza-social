@@ -1,16 +1,35 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ArrowUp } from 'lucide-react';
+import type { User } from '../../types/models';
 
 const MAX_POST_LENGTH = 500;
 
-export function PostComposer({ activeUser, onSubmit, isSubmitting }) {
-  const [content, setContent] = useState('');
-  const [validationError, setValidationError] = useState('');
+export interface PostComposerProps {
+  // Si el usuario todavía no cargó o se cerró sesión, `?` y `| null` obligan a usar `activeUser?.name`.
+  // `Pick` deja claro que acá solo importa `name`: si ese campo cambia en `User`, tsc avisa en este archivo.
+  activeUser?: Pick<User, 'name'> | null;
+  // Si `createPost` devuelve `Promise<Post>`, `void | Promise<unknown>` lo acepta sin quejarse del retorno.
+  // Si un padre olvida pasar `onSubmit`, falla al compilar en vez de romper al apretar Publicar.
+  onSubmit: (content: string) => void | Promise<unknown>;
+  // Obligatorio: si el padre lo omite, el botón quedaría habilitado mientras envía y duplicaría publicaciones.
+  isSubmitting: boolean;
+}
+
+export function PostComposer({
+  activeUser,
+  onSubmit,
+  isSubmitting,
+}: PostComposerProps) {
+  const [content, setContent] = useState<string>('');
+  const [validationError, setValidationError] = useState<string>('');
 
   const trimmedLength = content.trim().length;
   const remaining = MAX_POST_LENGTH - content.length;
 
-  const handleSubmit = async (event) => {
+  // Sin `FormEvent<HTMLFormElement>`, `event` cae en `any` (TS7006) y no protege `preventDefault()`.
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
     event.preventDefault();
     if (trimmedLength === 0) {
       setValidationError('Escribe un mensaje antes de publicar.');
@@ -37,6 +56,8 @@ export function PostComposer({ activeUser, onSubmit, isSubmitting }) {
           rows={2}
           maxLength={MAX_POST_LENGTH}
           value={content}
+          // Al escribir `onChange` inline en <textarea>, TypeScript infiere `HTMLTextAreaElement`
+          // y valida que `event.target.value` sea string.
           onChange={(event) => {
             setContent(event.target.value);
             if (validationError) setValidationError('');
