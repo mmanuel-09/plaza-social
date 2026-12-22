@@ -1,10 +1,28 @@
 import { useEffect, useState } from 'react';
 import { LogOut, X } from 'lucide-react';
-import { Avatar } from '../common/Avatar.jsx';
+import type { User } from '../../types/models';
+import { Avatar } from '../common/Avatar.js';
 
-export function ParticipantSwitcherModal({ isOpen, activeUser, onLogout, onClose }) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState('');
+export interface ParticipantSwitcherModalProps {
+  // Obligatorio: si el padre lo omite, el modal quedaría siempre oculto sin avisar.
+  isOpen: boolean;
+  // Mismo subconjunto que `AppShellProps['activeUser']`: si cambia `username` o `name`, falla acá.
+  // Acepta null/undefined para no romper mientras carga o se cierra la sesión.
+  activeUser?: Pick<User, 'id' | 'name' | 'username'> | null;
+  // Acepta handlers síncronos y async (`Promise<void>`) para poder usar `await onLogout()`.
+  onLogout: () => void | Promise<void>;
+  // Sin parámetros: protege que el botón de cerrar o Escape no llamen a una función que espere datos.
+  onClose: () => void;
+}
+
+export function ParticipantSwitcherModal({
+  isOpen,
+  activeUser,
+  onLogout,
+  onClose,
+}: ParticipantSwitcherModalProps) {
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [error, setError] = useState<string>('');
 
   useEffect(() => {
     if (!isOpen) {
@@ -12,7 +30,9 @@ export function ParticipantSwitcherModal({ isOpen, activeUser, onLogout, onClose
       return undefined;
     }
 
-    const handleKeyDown = (event) => {
+    // `window.addEventListener` entrega el `KeyboardEvent` nativo del DOM, no el de React.
+    // Si se cambia por error al evento de React, tsc avisa que no coincide la firma del listener.
+    const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -21,14 +41,19 @@ export function ParticipantSwitcherModal({ isOpen, activeUser, onLogout, onClose
 
   if (!isOpen) return null;
 
-  const handleLogout = async () => {
+  const handleLogout = async (): Promise<void> => {
     setError('');
     setIsSubmitting(true);
     try {
       await onLogout();
       onClose();
     } catch (logoutError) {
-      setError(logoutError.message || 'No se pudo cerrar la sesión.');
+      // En `strict`, el error capturado es `unknown`: sin `instanceof Error`, leer `.message` rompe con TS18046.
+      setError(
+        logoutError instanceof Error && logoutError.message
+          ? logoutError.message
+          : 'No se pudo cerrar la sesión.',
+      );
     } finally {
       setIsSubmitting(false);
     }

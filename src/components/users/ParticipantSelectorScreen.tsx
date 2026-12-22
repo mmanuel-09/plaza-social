@@ -1,11 +1,65 @@
-
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ArrowRight, KeyRound } from 'lucide-react';
-import { Avatar } from '../common/Avatar.jsx';
-import { ErrorBanner } from '../common/ErrorBanner.jsx';
+import { Avatar } from '../common/Avatar.js';
+import { ErrorBanner } from '../common/ErrorBanner.js';
 
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,24}$/;
 const CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+// Evita errores silenciosos de tipeo al comparar `mode === 'login'` o `mode === 'register'`.
+export type AuthMode = 'register' | 'login';
+
+// Sin este tipo, `[ ['register', ...], ['login', ...] ]` se infiere como `string[][]`
+// y `setMode(value)` falla al compilar.
+const AUTH_MODES: readonly { value: AuthMode; label: string }[] = [
+  { value: 'register', label: 'Crear cuenta' },
+  { value: 'login', label: 'Iniciar sesión' },
+];
+
+export interface RegisterFormPayload {
+  name: string;
+  username: string;
+}
+
+export interface LoginFormPayload {
+  username: string;
+  credential: string;
+}
+
+export interface ParticipantSelectorScreenProps {
+  // Puede llegar null/undefined mientras no se emita una credencial nueva.
+  credentialToDisplay?: string | null;
+  // Error global del contexto (`string | null`) que se pasa directo a `ErrorBanner`.
+  error?: string | null;
+  // Misma firma que `ErrorBannerProps['onRetry']`: acepta handlers síncronos y async (`retrySession`).
+  onRetry?: (() => void) | null;
+  // Contratos exactos: evita invertir `username`/`credential` o enviar campos faltantes.
+  onLogin: (payload: LoginFormPayload) => void | Promise<unknown>;
+  onRegister: (payload: RegisterFormPayload) => void | Promise<unknown>;
+  // Sin parámetros: se ejecuta solo al confirmar que el usuario guardó la credencial.
+  onContinue: () => void;
+}
+
+// En `strict`, el `catch` recibe `unknown`: sin `typeof` + `'status' in error`, leer `.status` da TS18046.
+function getSubmitErrorStatus(error: unknown): number | undefined {
+  if (typeof error === 'object' && error !== null && 'status' in error) {
+    return typeof error.status === 'number' ? error.status : undefined;
+  }
+  return undefined;
+}
+
+// Cubre tanto instancias de `Error` como objetos planos devueltos por la capa HTTP.
+function getSubmitErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    return typeof error.message === 'string' && error.message
+      ? error.message
+      : fallback;
+  }
+  return fallback;
+}
 
 export function ParticipantSelectorScreen({
   credentialToDisplay,
@@ -14,13 +68,13 @@ export function ParticipantSelectorScreen({
   onLogin,
   onRegister,
   onContinue,
-}) {
-  const [mode, setMode] = useState('register');
-  const [name, setName] = useState('');
-  const [username, setUsername] = useState('');
-  const [credential, setCredential] = useState('');
-  const [formError, setFormError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+}: ParticipantSelectorScreenProps) {
+  const [mode, setMode] = useState<AuthMode>('register');
+  const [name, setName] = useState<string>('');
+  const [username, setUsername] = useState<string>('');
+  const [credential, setCredential] = useState<string>('');
+  const [formError, setFormError] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   const normalizedUsername = username
     .trim()
@@ -29,7 +83,7 @@ export function ParticipantSelectorScreen({
 
   const normalizedPreview = normalizedUsername;
 
-  const validateForm = () => {
+  const validateForm = (): string => {
     if (!USERNAME_PATTERN.test(normalizedUsername)) {
       return 'El apodo debe tener entre 3 y 24 caracteres y solo puede contener letras, números, puntos, guiones y guiones bajos.';
     }
@@ -49,7 +103,10 @@ export function ParticipantSelectorScreen({
     return '';
   };
 
-  const handleSubmit = async (event) => {
+  // Sin `FormEvent<HTMLFormElement>`, `event` cae en `any` (TS7006) y no protege `preventDefault()`.
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
     event.preventDefault();
 
     if (isSubmitting) return;
@@ -77,19 +134,21 @@ export function ParticipantSelectorScreen({
         });
       }
     } catch (submitError) {
-      if (submitError?.status === 401) {
+      const status = getSubmitErrorStatus(submitError);
+
+      if (status === 401) {
         setFormError('El apodo o la credencial privada no son válidos.');
-      } else if (submitError?.status === 403) {
+      } else if (status === 403) {
         setFormError(
-          'El servidor rechazó la solicitud. Verifica la sesión e inténtalo nuevamente.'
+          'El servidor rechazó la solicitud. Verifica la sesión e inténtalo nuevamente.',
         );
-      } else if (submitError?.status === 0) {
+      } else if (status === 0) {
         setFormError(
-          'No se pudo conectar con el servidor. Verifica la conexión y la configuración CORS.'
+          'No se pudo conectar con el servidor. Verifica la conexión y la configuración CORS.',
         );
       } else {
         setFormError(
-          submitError?.message || 'No se pudo completar la solicitud.'
+          getSubmitErrorMessage(submitError, 'No se pudo completar la solicitud.'),
         );
       }
     } finally {
@@ -165,10 +224,7 @@ export function ParticipantSelectorScreen({
         ) : (
           <>
             <div className="mb-5 grid grid-cols-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-1">
-              {[
-                ['register', 'Crear cuenta'],
-                ['login', 'Iniciar sesión'],
-              ].map(([value, label]) => (
+              {AUTH_MODES.map(({ value, label }) => (
                 <button
                   key={value}
                   type="button"

@@ -1,7 +1,22 @@
 import { Check, MessageSquare } from 'lucide-react';
-import { Avatar } from '../common/Avatar.jsx';
+import type { User } from '../../types/models';
+import { Avatar } from '../common/Avatar.js';
 
-export function ParticipantCard({ user, isActiveUser, onStartMessage }) {
+export interface ParticipantCardProps {
+  // Si el backend renombra `id`, `name` o `username`, tsc frena acá y también protege a `<Avatar>`.
+  user: Pick<User, 'id' | 'name' | 'username'>;
+  // Obligatorio: si el padre lo omite, mostraría el botón "Mensaje" en la propia cuenta del usuario.
+  isActiveUser: boolean;
+  // Frena si el padre espera un objeto `User` en vez de `user.id` (string).
+  // `void | Promise<unknown>` admite tanto navegar síncrono como abrir el chat de forma async.
+  onStartMessage: (userId: string) => void | Promise<unknown>;
+}
+
+export function ParticipantCard({
+  user,
+  isActiveUser,
+  onStartMessage,
+}: ParticipantCardProps) {
   return (
     <article
       className={`participant-row ${isActiveUser ? 'participant-row-active' : ''}`}
