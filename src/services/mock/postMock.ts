@@ -1,16 +1,22 @@
+import type { DeleteResult, Post } from '../../types/models';
 import { generateId } from '../../utils/idGenerator.js';
 import { mockDb, simulateLatency } from './mockDb.js';
 
+export interface PostInput {
+  authorId?: string;
+  content?: string;
+}
+
 export const postMock = {
-  async getPosts() {
+  async getPosts(): Promise<Post[]> {
     await simulateLatency();
     const posts = mockDb.getPosts();
     return [...posts].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
   },
 
-  async createPost(data) {
+  async createPost(data?: PostInput): Promise<Post> {
     await simulateLatency();
     const authorId = data?.authorId;
     const content = data?.content?.trim();
@@ -22,7 +28,7 @@ export const postMock = {
       throw new Error('El contenido de la publicación no puede estar vacío.');
     }
 
-    const newPost = {
+    const newPost: Post = {
       id: generateId('post'),
       authorId,
       content,
@@ -35,7 +41,7 @@ export const postMock = {
     return newPost;
   },
 
-  async updatePost(id, data) {
+  async updatePost(id?: string | null, data?: PostInput): Promise<Post> {
     await simulateLatency();
     const content = data?.content?.trim();
     const authorId = data?.authorId;
@@ -58,7 +64,7 @@ export const postMock = {
       throw new Error('Solo el autor original puede editar esta publicación.');
     }
 
-    const updatedPost = {
+    const updatedPost: Post = {
       ...target,
       content,
       updatedAt: new Date().toISOString(),
@@ -70,7 +76,7 @@ export const postMock = {
     return updatedPost;
   },
 
-  async deletePost(id, requesterId) {
+  async deletePost(id: string, requesterId?: string | null): Promise<DeleteResult> {
     await simulateLatency();
     const posts = mockDb.getPosts();
     const target = posts.find((post) => post.id === id);

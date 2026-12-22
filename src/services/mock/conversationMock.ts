@@ -1,12 +1,26 @@
+import type { Conversation, ConversationSummary, Message } from '../../types/models';
 import { generateId } from '../../utils/idGenerator.js';
 import { mockDb, simulateLatency } from './mockDb.js';
 
-function hasBothParticipants(participantIds, userA, userB) {
+// Permite que el array reciba opcionalmente valores nulos o undefined
+// y deja que la función los filtre en tiempo de ejecución igual que en el JS original.
+export interface CreateConversationInput {
+  participantIds?: Array<string | null | undefined>;
+}
+
+function hasBothParticipants(
+  participantIds: string[],
+  userA: string,
+  userB: string,
+): boolean {
   if (!Array.isArray(participantIds) || participantIds.length !== 2) return false;
   return participantIds.includes(userA) && participantIds.includes(userB);
 }
 
-function isMessageUnreadForUser(message, userId) {
+function isMessageUnreadForUser(
+  message: Message | null | undefined,
+  userId?: string | null,
+): boolean {
   if (!message || !userId) return false;
   if (message.senderId === userId) return false;
   const readBy = Array.isArray(message.readBy) ? message.readBy : [message.senderId];
@@ -14,7 +28,8 @@ function isMessageUnreadForUser(message, userId) {
 }
 
 export const conversationMock = {
-  async getConversations(userId) {
+  // Devuelve `ConversationSummary[]`: cada conversación ya incluye último mensaje y conteo.
+  async getConversations(userId?: string | null): Promise<ConversationSummary[]> {
     await simulateLatency();
     if (!userId) return [];
 
@@ -23,14 +38,14 @@ export const conversationMock = {
 
     return conversations
       .filter((conv) => Array.isArray(conv.participantIds) && conv.participantIds.includes(userId))
-      .map((conv) => {
+      .map((conv): ConversationSummary => {
         const convMessages = messages
           .filter((msg) => msg.conversationId === conv.id)
           .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
         const lastMessage = convMessages[convMessages.length - 1] || null;
         const unreadCount = convMessages.reduce(
           (count, msg) => (isMessageUnreadForUser(msg, userId) ? count + 1 : count),
-          0
+          0,
         );
 
         return {
@@ -48,7 +63,10 @@ export const conversationMock = {
       });
   },
 
-  async getConversationByParticipants(userId, participantId) {
+  async getConversationByParticipants(
+    userId?: string | null,
+    participantId?: string | null,
+  ): Promise<Conversation | null> {
     await simulateLatency(60);
     if (!userId || !participantId || userId === participantId) {
       return null;
@@ -61,10 +79,12 @@ export const conversationMock = {
     );
   },
 
-  async createConversation(data) {
+  async createConversation(data?: CreateConversationInput): Promise<Conversation> {
     await simulateLatency();
+    // Predicado de tipo `(id): id is string`: además de filtrar valores vacíos en ejecución,
+    // le asegura al compilador que el resultado es `string[]` (sin null ni undefined).
     const participantIds = Array.isArray(data?.participantIds)
-      ? [...new Set(data.participantIds.filter(Boolean))]
+      ? [...new Set(data.participantIds.filter((id): id is string => Boolean(id)))]
       : [];
 
     if (participantIds.length !== 2) {
@@ -74,7 +94,7 @@ export const conversationMock = {
     const [userA, userB] = participantIds;
     const conversations = mockDb.getConversations();
     const existing = conversations.find((conv) =>
-      hasBothParticipants(conv.participantIds, userA, userB)
+      hasBothParticipants(conv.participantIds, userA, userB),
     );
 
     // Regla fundamental: nunca duplicar conversaciones entre el mismo par de participantes
@@ -83,7 +103,7 @@ export const conversationMock = {
     }
 
     const now = new Date().toISOString();
-    const newConversation = {
+    const newConversation: Conversation = {
       id: generateId('conv'),
       participantIds: [userA, userB],
       createdAt: now,
@@ -94,7 +114,7 @@ export const conversationMock = {
     return newConversation;
   },
 
-  async getConversationById(id) {
+  async getConversationById(id?: string | null): Promise<Conversation> {
     await simulateLatency(60);
     if (!id) {
       throw new Error('Se requiere un ID de conversación válido.');

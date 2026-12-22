@@ -1,7 +1,16 @@
+import type { DeleteResult, MarkReadResult, Message, UnreadSummary } from '../../types/models';
 import { generateId } from '../../utils/idGenerator.js';
 import { mockDb, simulateLatency } from './mockDb.js';
 
-function isMessageUnreadForUser(message, userId) {
+export interface SendMessageInput {
+  senderId?: string;
+  content?: string;
+}
+
+function isMessageUnreadForUser(
+  message: Message | null | undefined,
+  userId?: string | null,
+): boolean {
   if (!message || !userId) return false;
   if (message.senderId === userId) return false;
   const readBy = Array.isArray(message.readBy) ? message.readBy : [message.senderId];
@@ -9,7 +18,7 @@ function isMessageUnreadForUser(message, userId) {
 }
 
 export const messageMock = {
-  async getMessages(conversationId) {
+  async getMessages(conversationId?: string | null): Promise<Message[]> {
     await simulateLatency();
     if (!conversationId) return [];
 
@@ -19,7 +28,10 @@ export const messageMock = {
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   },
 
-  async sendMessage(conversationId, data) {
+  async sendMessage(
+    conversationId?: string | null,
+    data?: SendMessageInput,
+  ): Promise<Message> {
     await simulateLatency(90);
     const senderId = data?.senderId;
     const content = data?.content?.trim();
@@ -46,7 +58,7 @@ export const messageMock = {
     }
 
     const now = new Date().toISOString();
-    const newMessage = {
+    const newMessage: Message = {
       id: generateId('msg'),
       conversationId,
       senderId,
@@ -69,7 +81,10 @@ export const messageMock = {
     return newMessage;
   },
 
-  async markConversationAsRead(conversationId, userId) {
+  async markConversationAsRead(
+    conversationId?: string | null,
+    userId?: string | null,
+  ): Promise<MarkReadResult> {
     await simulateLatency(40);
     if (!conversationId || !userId) {
       return { conversationId, userId, markedCount: 0 };
@@ -78,7 +93,7 @@ export const messageMock = {
     const messages = mockDb.getMessages();
     let markedCount = 0;
 
-    const nextMessages = messages.map((msg) => {
+    const nextMessages = messages.map((msg): Message => {
       if (msg.conversationId !== conversationId) return msg;
       const currentReadBy = Array.isArray(msg.readBy) ? msg.readBy : [msg.senderId];
       if (currentReadBy.includes(userId)) {
@@ -98,23 +113,25 @@ export const messageMock = {
     return { conversationId, userId, markedCount };
   },
 
-  async getUnreadSummary(userId) {
+  async getUnreadSummary(userId?: string | null): Promise<UnreadSummary> {
     await simulateLatency(50);
     if (!userId) {
       return { totalUnread: 0, byConversation: {}, unreadMessages: [] };
     }
 
     const conversations = mockDb.getConversations();
-    const userConversationIds = new Set(
+    // `Set<string>` evita duplicados y asegura que solo guarde IDs en formato texto.
+    const userConversationIds = new Set<string>(
       conversations
         .filter((conv) => Array.isArray(conv.participantIds) && conv.participantIds.includes(userId))
-        .map((conv) => conv.id)
+        .map((conv) => conv.id),
     );
 
     const messages = mockDb.getMessages();
-    const seenMessageIds = new Set();
-    const byConversation = {};
-    const unreadMessages = [];
+    const seenMessageIds = new Set<string>();
+    // `Record<string, number>` coincide con la propiedad `byConversation` de `UnreadSummary`.
+    const byConversation: Record<string, number> = {};
+    const unreadMessages: Message[] = [];
 
     for (const msg of messages) {
       if (!msg?.id || seenMessageIds.has(msg.id)) continue;
@@ -127,7 +144,7 @@ export const messageMock = {
     }
 
     unreadMessages.sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
 
     return {
@@ -137,7 +154,7 @@ export const messageMock = {
     };
   },
 
-  async deleteMessage(id, requesterId) {
+  async deleteMessage(id: string, requesterId?: string | null): Promise<DeleteResult> {
     await simulateLatency(80);
     const messages = mockDb.getMessages();
     const target = messages.find((msg) => msg.id === id);
