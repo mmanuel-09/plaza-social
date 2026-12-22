@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChatWindow } from '../components/chat/ChatWindow.jsx';
-import { ConversationSidebar } from '../components/chat/ConversationSidebar.jsx';
-import { ConfirmModal } from '../components/common/ConfirmModal.jsx';
-import { ErrorBanner } from '../components/common/ErrorBanner.jsx';
+import type { Conversation, Message, User } from '../types/models';
+import { ChatWindow } from '../components/chat/ChatWindow.js';
+import { ConversationSidebar } from '../components/chat/ConversationSidebar.js';
+import { ConfirmModal } from '../components/common/ConfirmModal.js';
+import { ErrorBanner } from '../components/common/ErrorBanner.js';
 import { useConfirm } from '../hooks/useConfirm.js';
 import { useMessaging } from '../hooks/useMessaging.js';
 import { useUsers } from '../hooks/useUsers.js';
-import { useNotifications } from '../context/NotificationsContext.jsx';
+import { useNotifications } from '../context/NotificationsContext.js';
+
+// Si alguien escribe 'sidebar' o 'thread' por error en móvil, tsc avisa acá en lugar de ocultar ambos paneles.
+type MobilePanel = 'list' | 'chat';
 
 export function MessagesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -29,9 +33,10 @@ export function MessagesPage() {
     deleteMessage,
   } = useMessaging(activeUserId);
 
-  const [mobilePanel, setMobilePanel] = useState('list');
+  const [mobilePanel, setMobilePanel] = useState<MobilePanel>('list');
   const { dialogState, requestConfirm, closeConfirm, handleConfirm } = useConfirm();
 
+  // `searchParams.get` devuelve `string | null`: si falta `?participant=`, el guard de abajo corta el efecto.
   const targetParticipantId = searchParams.get('participant');
 
   useEffect(() => {
@@ -49,7 +54,8 @@ export function MessagesPage() {
     }
 
     let cancelled = false;
-    openChatWithParticipant(targetParticipantId).then((conv) => {
+    // `void` explicita que la promesa se gestiona con `.then()` (y `openChatWithParticipant` captura sus propios errores).
+    void openChatWithParticipant(targetParticipantId).then((conv) => {
       if (!cancelled && conv) {
         setMobilePanel('chat');
       }
@@ -67,25 +73,33 @@ export function MessagesPage() {
     setMobilePanel('list');
   }, [activeUserId]);
 
-  const peerUser = useMemo(() => {
+  // Sin `User | null`, el retorno podría inferirse con `undefined` y romper la expectativa de `ChatWindow`.
+  const peerUser = useMemo<User | null>(() => {
     if (!activeConversation || !activeUserId) return null;
     const peerId = activeConversation.participantIds.find((id) => id !== activeUserId);
     return peerId ? usersById[peerId] || null : null;
   }, [activeConversation, activeUserId, usersById]);
 
-  const handleSelectConversation = async (conversation) => {
+  // Sin `conversation: Conversation`, cae en `any` (TS7006) y no detectaría si cambia la firma en `ConversationSidebar`.
+  const handleSelectConversation = async (
+    conversation: Conversation,
+  ): Promise<void> => {
     await selectConversation(conversation);
     setMobilePanel('chat');
   };
 
-  const handleSelectParticipant = async (participantId) => {
+  // Protege que `ConversationSidebar` pase el `id` (string) y no el objeto `User` completo.
+  const handleSelectParticipant = async (
+    participantId: string,
+  ): Promise<void> => {
     const conv = await openChatWithParticipant(participantId);
     if (conv) {
       setMobilePanel('chat');
     }
   };
 
-  const handleRequestDeleteMessage = (message) => {
+  // Garantiza que `ChatWindow` y `MessageBubble` envíen el `Message` completo antes de leer `message.id`.
+  const handleRequestDeleteMessage = (message: Message): void => {
     requestConfirm({
       title: 'Eliminar mensaje privado',
       description:

@@ -1,11 +1,16 @@
 import { useMemo, useState } from 'react';
-import { ConfirmModal } from '../components/common/ConfirmModal.jsx';
-import { ErrorBanner } from '../components/common/ErrorBanner.jsx';
-import { PostComposer } from '../components/feed/PostComposer.jsx';
-import { PostList } from '../components/feed/PostList.jsx';
+import type { Post } from '../types/models';
+import { ConfirmModal } from '../components/common/ConfirmModal.js';
+import { ErrorBanner } from '../components/common/ErrorBanner.js';
+import { PostComposer } from '../components/feed/PostComposer.js';
+import { PostList } from '../components/feed/PostList.js';
 import { useConfirm } from '../hooks/useConfirm.js';
 import { usePosts } from '../hooks/usePosts.js';
 import { useUsers } from '../hooks/useUsers.js';
+
+// Si alguien escribe 'own' o 'todas' por error en `setFilterMode` o al comparar,
+// TypeScript avisa al compilar en lugar de mostrar siempre todas las publicaciones.
+type FeedFilterMode = 'all' | 'mine';
 
 export function FeedPage() {
   const { activeUser, activeUserId, usersById } = useUsers();
@@ -21,22 +26,24 @@ export function FeedPage() {
     deletePost,
   } = usePosts(activeUserId);
 
-  const [filterMode, setFilterMode] = useState('all');
+  const [filterMode, setFilterMode] = useState<FeedFilterMode>('all');
   const { dialogState, requestConfirm, closeConfirm, handleConfirm } = useConfirm();
 
-  const visiblePosts = useMemo(() => {
+  const visiblePosts = useMemo<Post[]>(() => {
     if (filterMode === 'mine') {
       return posts.filter((post) => post.authorId === activeUserId);
     }
     return posts;
   }, [posts, filterMode, activeUserId]);
 
-  const ownPostsCount = useMemo(
+  const ownPostsCount = useMemo<number>(
     () => posts.filter((post) => post.authorId === activeUserId).length,
-    [posts, activeUserId]
+    [posts, activeUserId],
   );
 
-  const handleRequestDeletePost = (post) => {
+  // Sin tipar `post: Post`, cae en `any` (TS7006) y no detectaría si `post.id` cambia en el modelo
+  // o si `PostList` pasara solo un `string` en lugar del objeto completo.
+  const handleRequestDeletePost = (post: Post): void => {
     requestConfirm({
       title: 'Eliminar publicación',
       description:

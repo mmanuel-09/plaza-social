@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, RotateCcw } from 'lucide-react';
-import { ConfirmModal } from '../components/common/ConfirmModal.jsx';
-import { ErrorBanner } from '../components/common/ErrorBanner.jsx';
-import { LoadingState } from '../components/common/LoadingState.jsx';
-import { ParticipantCard } from '../components/users/ParticipantCard.jsx';
+import { ConfirmModal } from '../components/common/ConfirmModal.js';
+import { ErrorBanner } from '../components/common/ErrorBanner.js';
+import { LoadingState } from '../components/common/LoadingState.js';
+import { ParticipantCard } from '../components/users/ParticipantCard.js';
 import { useConfirm } from '../hooks/useConfirm.js';
 import { useUsers } from '../hooks/useUsers.js';
 import { SERVICE_MODE } from '../services/index.js';
@@ -23,13 +23,17 @@ export function ParticipantsPage() {
 
   const { dialogState, requestConfirm, closeConfirm, handleConfirm } = useConfirm();
 
-  const [resetNotice, setResetNotice] = useState('');
+  // Si alguien guarda `null` o un objeto por error acá, tsc frena antes de romper el texto del banner.
+  const [resetNotice, setResetNotice] = useState<string>('');
 
-  const handleStartMessage = (participantId) => {
+  // Protege que `ParticipantCard` envíe `user.id` (string) y evita pasar `undefined` o un objeto a `encodeURIComponent`.
+  const handleStartMessage = (participantId: string): void => {
     navigate(`/mensajes?participant=${encodeURIComponent(participantId)}`);
   };
 
-  const handleRequestReset = () => {
+  // `tone: 'primary'` y `onConfirm` async se validan directo contra `ConfirmTone` y `ConfirmAction` en `useConfirm.ts`.
+  // Si el modal cambiara los nombres de tonos o dejara de aceptar promesas, `tsc` avisa acá.
+  const handleRequestReset = (): void => {
     requestConfirm({
       title: 'Restaurar datos de prueba',
       description:
@@ -56,6 +60,7 @@ export function ParticipantsPage() {
           </p>
         </div>
 
+        {/* Si el tipo unión de `SERVICE_MODE` en `services/index.ts` dejara de incluir `'hybrid'`, tsc lo marca con TS2367 acá. */}
         {SERVICE_MODE === 'hybrid' ? (
           <button
             type="button"
