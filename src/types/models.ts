@@ -20,6 +20,7 @@ export interface Conversation {
   participantIds: string[];
   createdAt: string;
   updatedAt: string;
+  unreadCount?: number;
 }
 
 export interface Message {

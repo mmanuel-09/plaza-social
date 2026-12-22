@@ -1,11 +1,26 @@
+import type { ComponentType } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { LogOut, MessageSquare, Newspaper, Users, X } from 'lucide-react';
-import { Avatar } from '../common/Avatar.jsx';
-import { useNotifications } from '../../context/NotificationsContext.jsx';
+import type { User } from '../../types/models';
+import { Avatar } from '../common/Avatar.js';
+import { useNotifications } from '../../context/NotificationsContext.js';
 import { useRecentConversations } from '../../hooks/useRecentConversations.js';
 import { useUsers } from '../../hooks/useUsers.js';
 
-const NAV_LINKS = [
+// Si se agrega otro tipo de contador en el futuro o se escribe mal un nombre (ej. 'unreads'),
+// TypeScript avisa acá en lugar de ocultar el badge en silencio.
+type NavBadgeType = 'unread' | 'participants' | null;
+
+interface NavLinkItem {
+  to: string;
+  label: string;
+  // Protege que cada ícono acepte `className` antes de renderizar `<Icon className="..." />`.
+  icon: ComponentType<{ className?: string }>;
+  end: boolean;
+  badgeType: NavBadgeType;
+}
+
+const NAV_LINKS: readonly NavLinkItem[] = [
   { to: '/', label: 'Muro general', icon: Newspaper, end: true, badgeType: null },
   {
     to: '/mensajes',
@@ -23,13 +38,29 @@ const NAV_LINKS = [
   },
 ];
 
-export function Sidebar({ activeUser, onOpenSwitcher, isMobileOpen, onCloseMobile }) {
+export interface SidebarProps {
+  // Si el usuario aún no cargó o la sesión se cerró, el `?` y `| null` obligan a usar `activeUser?.`.
+  // `Pick` deja explícito qué campos necesita este menú: si cambia `username` o `name`, falla acá.
+  activeUser?: Pick<User, 'id' | 'name' | 'username'> | null;
+  onOpenSwitcher: () => void;
+  // Si el padre olvida pasar el estado del cajón móvil, falla al compilar en vez de quedar trabado.
+  isMobileOpen: boolean;
+  onCloseMobile: () => void;
+}
+
+export function Sidebar({
+  activeUser,
+  onOpenSwitcher,
+  isMobileOpen,
+  onCloseMobile,
+}: SidebarProps) {
   const navigate = useNavigate();
   const { usersById, availableParticipantsCount, isLoadingUsers } = useUsers();
   const { recentConversations } = useRecentConversations(activeUser?.id);
   const { totalUnread, unreadByConversation } = useNotifications();
 
-  const handleOpenConversation = (peerId) => {
+  // Garantiza que no se pase un `undefined` o un objeto a `encodeURIComponent` en la URL.
+  const handleOpenConversation = (peerId: string): void => {
     navigate(`/mensajes?participant=${encodeURIComponent(peerId)}`);
     onCloseMobile();
   };
@@ -113,6 +144,8 @@ export function Sidebar({ activeUser, onOpenSwitcher, isMobileOpen, onCloseMobil
                 const peer = peerId ? usersById[peerId] : null;
                 if (!peer) return null;
 
+                // Nota: si `unreadCount` no figura aún como opcional en `Conversation`,
+                // tsc lo va a marcar acá y lo agregamos en `src/types/models.ts`.
                 const unreadCount = unreadByConversation[conv.id] ?? conv.unreadCount ?? 0;
                 const hasUnread = unreadCount > 0;
 

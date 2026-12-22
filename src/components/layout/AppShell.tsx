@@ -1,27 +1,40 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Menu } from 'lucide-react';
-import { Avatar } from '../common/Avatar.jsx';
-import { MessageToast } from '../common/MessageToast.jsx';
-import { ErrorBanner } from '../common/ErrorBanner.jsx';
+import type { User } from '../../types/models';
+import { Avatar } from '../common/Avatar.js';
+import { MessageToast } from '../common/MessageToast.js';
+import { ErrorBanner } from '../common/ErrorBanner.js';
+// Mantiene `.jsx` porque este modal todavía no fue migrado a `.tsx`.
 import { ParticipantSwitcherModal } from '../users/ParticipantSwitcherModal.jsx';
-import { useNotifications } from '../../context/NotificationsContext.jsx';
+import { useNotifications } from '../../context/NotificationsContext.js';
 import { useUsers } from '../../hooks/useUsers.js';
-import { Sidebar } from './Sidebar.jsx';
+import { Sidebar } from './Sidebar.js';
+
+export interface AppShellProps {
+  // Evita renderizar el shell vacío si algún layout padre olvida pasar contenido.
+  children: ReactNode;
+  // Mismo subconjunto que pide `Sidebar`: si falta `username` o `name`, falla acá y no en pantalla.
+  activeUser?: Pick<User, 'id' | 'name' | 'username'> | null;
+  // Acepta handlers síncronos y async (`logout` devuelve `Promise<void>`).
+  // Obligatoria para que `ParticipantSwitcherModal` no reciba `undefined` al cerrar sesión.
+  onLogout: () => void | Promise<void>;
+}
 
 export function AppShell({
   children,
   activeUser,
   onLogout,
-}) {
+}: AppShellProps) {
   const navigate = useNavigate();
   const { usersById, authError, retrySession } = useUsers();
   const { totalUnread, activeToast, dismissToast } = useNotifications();
 
-  const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isSwitcherOpen, setIsSwitcherOpen] = useState<boolean>(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
 
-  const handleOpenToastConversation = (senderId) => {
+  // `senderId?: string | null` protege la rama `else` si alguna llamada futura llega sin ID.
+  const handleOpenToastConversation = (senderId?: string | null): void => {
     dismissToast();
     if (senderId) {
       navigate(`/mensajes?participant=${encodeURIComponent(senderId)}`);
