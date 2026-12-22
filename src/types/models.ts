@@ -22,6 +22,7 @@ export interface Conversation {
   createdAt: string;
   updatedAt: string;
   unreadCount?: number;
+  lastMessage?: Pick<Message, 'senderId' | 'content' | 'createdAt'> | null;
 }
 
 export interface Message {

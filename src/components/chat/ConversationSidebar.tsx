@@ -1,7 +1,28 @@
 import { useMemo, useState } from 'react';
 import { MessageSquare, Search } from 'lucide-react';
-import { Avatar } from '../common/Avatar.jsx';
+import type { Conversation, User } from '../../types/models';
+import { Avatar } from '../common/Avatar.js';
 import { formatRelativeTime } from '../../utils/dateFormat.js';
+
+// Garantiza que, tras el filtro, `peer` no sea `undefined` al leer `peer.name` o pasar `<Avatar user={peer} />`.
+interface ConversationEntry {
+  conv: Conversation;
+  peer: User;
+}
+
+export interface ConversationSidebarProps {
+  // Puede ser null/undefined si todavía no hay sesión; evita indexar o comparar contra un tipo inesperado.
+  activeUserId?: string | null;
+  // Si un padre omite `otherUsers` o `conversations`, falla al compilar en vez de romper el `.map`/`.filter`.
+  otherUsers: User[];
+  usersById: Record<string, User>;
+  conversations: Conversation[];
+  activeConversationId?: string | null;
+  isLoading: boolean;
+  // `void | Promise<...>` acepta tanto callbacks síncronos como las funciones async de `useMessaging`.
+  onSelectConversation: (conversation: Conversation) => void | Promise<void>;
+  onSelectParticipant: (participantId: string) => void | Promise<unknown>;
+}
 
 export function ConversationSidebar({
   activeUserId,
@@ -12,29 +33,32 @@ export function ConversationSidebar({
   isLoading,
   onSelectConversation,
   onSelectParticipant,
-}) {
-  const [searchTerm, setSearchTerm] = useState('');
+}: ConversationSidebarProps) {
+  const [searchTerm, setSearchTerm] = useState<string>('');
   const normalizedQuery = searchTerm.trim().toLowerCase();
 
-  const existingConversations = useMemo(() => {
+  const existingConversations = useMemo<ConversationEntry[]>(() => {
     return conversations
-      .map((conv) => {
+      .map((conv): { conv: Conversation; peer: User | undefined } => {
         const peerId = conv.participantIds.find((id) => id !== activeUserId);
-        const peer = usersById[peerId];
+        // En `strict`, `peerId` es `string | undefined` y no se puede usar directo como índice de `usersById` (TS2538).
+        const peer = peerId ? usersById[peerId] : undefined;
         return { conv, peer };
       })
-      .filter(({ peer }) => {
-        if (!peer) return false;
+      // Predicado de tipo: evita que `peer` siga siendo `User | undefined` en el `.map()` de abajo (TS18048).
+      .filter((entry): entry is ConversationEntry => {
+        if (!entry.peer) return false;
         if (!normalizedQuery) return true;
         return (
-          peer.name.toLowerCase().includes(normalizedQuery) ||
-          peer.username.toLowerCase().includes(normalizedQuery)
+          entry.peer.name.toLowerCase().includes(normalizedQuery) ||
+          entry.peer.username.toLowerCase().includes(normalizedQuery)
         );
       });
   }, [conversations, activeUserId, usersById, normalizedQuery]);
 
-  const participantsWithChatIds = useMemo(() => {
-    const ids = new Set();
+  const participantsWithChatIds = useMemo<Set<string>>(() => {
+    // Sin `<string>`, `new Set()` se infiere como `Set<unknown>` y no coincide al consultar `.has(user.id)`.
+    const ids = new Set<string>();
     for (const conv of conversations) {
       for (const id of conv.participantIds) {
         if (id !== activeUserId) ids.add(id);
@@ -43,7 +67,7 @@ export function ConversationSidebar({
     return ids;
   }, [conversations, activeUserId]);
 
-  const availableParticipants = useMemo(() => {
+  const availableParticipants = useMemo<User[]>(() => {
     return otherUsers.filter((user) => {
       if (participantsWithChatIds.has(user.id)) return false;
       if (!normalizedQuery) return true;
@@ -107,6 +131,7 @@ export function ConversationSidebar({
                     const unreadCount = isSelected ? 0 : conv.unreadCount || 0;
                     const hasUnread = unreadCount > 0;
 
+                    // Si `lastMessage` no está declarado aún en `Conversation` (models.ts), tsc avisará aquí.
                     const preview = conv.lastMessage
                       ? `${
                           conv.lastMessage.senderId === activeUserId ? 'Tú: ' : ''

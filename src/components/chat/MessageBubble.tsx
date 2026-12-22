@@ -1,7 +1,26 @@
 import { Trash2 } from 'lucide-react';
+import type { Message, User } from '../../types/models';
 import { formatDateTime } from '../../utils/dateFormat.js';
 
-export function MessageBubble({ message, sender, isOwn, onRequestDelete }) {
+export interface MessageBubbleProps {
+  // Usa el `Message` completo porque se lo reenviamos entero a `onRequestDelete(message)`.
+  // Si el backend renombra `content`, `createdAt` o `senderId`, tsc frena acá y no en tiempo de ejecución.
+  message: Message;
+  // Puede faltar si el remitente todavía no cargó en `usersById`; obliga a usar `sender?.name`.
+  // `Pick` deja explícito que este componente solo lee `name`.
+  sender?: Pick<User, 'name'> | null;
+  // Obligatorio: si se omite, el mensaje se alinearía siempre a la izquierda y ocultaría el botón de borrar.
+  isOwn: boolean;
+  // Protege que el padre espere un `Message` completo (no solo `messageId: string`) al abrir el modal de borrado.
+  onRequestDelete: (message: Message) => void;
+}
+
+export function MessageBubble({
+  message,
+  sender,
+  isOwn,
+  onRequestDelete,
+}: MessageBubbleProps) {
   const senderName = isOwn ? 'Tú' : sender?.name || `Usuario (${message.senderId})`;
 
   return (

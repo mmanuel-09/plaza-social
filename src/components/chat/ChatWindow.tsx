@@ -1,7 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowUp, MessageSquare } from 'lucide-react';
-import { Avatar } from '../common/Avatar.jsx';
-import { MessageBubble } from './MessageBubble.jsx';
+import type { Conversation, Message, User } from '../../types/models';
+import { Avatar } from '../common/Avatar.js';
+import { MessageBubble } from './MessageBubble.js';
+
+export interface ChatWindowProps {
+  // Pueden ser null/undefined cuando todavía no se eligió chat; obliga a mantener el guard inicial.
+  conversation?: Conversation | null;
+  // `Pick` deja explícitos los 3 campos que lee el header y <Avatar>; si cambia `username` o `name`, falla acá.
+  peerUser?: Pick<User, 'id' | 'name' | 'username'> | null;
+  activeUserId?: string | null;
+  usersById: Record<string, User>;
+  // Si el padre olvida pasar el array o lo deja null, falla al compilar en vez de romper `messages.length`.
+  messages: Message[];
+  isLoadingMessages: boolean;
+  isSending: boolean;
+  // `void | Promise<unknown>` acepta tanto `sendMessage` (Promise<Message>) como mocks síncronos.
+  onSendMessage: (content: string) => void | Promise<unknown>;
+  // Misma firma que `MessageBubbleProps['onRequestDelete']`: asegura que el modal reciba el `Message` completo.
+  onRequestDeleteMessage: (message: Message) => void;
+  onBackToList: () => void;
+}
 
 export function ChatWindow({
   conversation,
@@ -14,10 +33,11 @@ export function ChatWindow({
   onSendMessage,
   onRequestDeleteMessage,
   onBackToList,
-}) {
-  const [draft, setDraft] = useState('');
-  const [validationError, setValidationError] = useState('');
-  const endRef = useRef(null);
+}: ChatWindowProps) {
+  const [draft, setDraft] = useState<string>('');
+  const [validationError, setValidationError] = useState<string>('');
+  // Sin `<HTMLDivElement>`, `endRef.current` queda tipado como `null` y no deja llamar `.scrollIntoView()`.
+  const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setDraft('');
@@ -49,8 +69,8 @@ export function ChatWindow({
     );
   }
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  // Extraer el envío evita pasar un KeyboardEvent desde el textarea como si fuera un FormEvent del form.
+  const submitDraft = async (): Promise<void> => {
     if (!draft.trim()) {
       setValidationError('Escribe un mensaje antes de enviarlo.');
       return;
@@ -63,6 +83,13 @@ export function ChatWindow({
     } catch {
       // El error de envío se muestra mediante ErrorBanner en MessagesPage
     }
+  };
+
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
+    event.preventDefault();
+    await submitDraft();
   };
 
   return (
@@ -147,7 +174,7 @@ export function ChatWindow({
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
-                handleSubmit(event);
+                void submitDraft();
               }
             }}
             placeholder={`Mensaje para ${peerUser.name}...`}
