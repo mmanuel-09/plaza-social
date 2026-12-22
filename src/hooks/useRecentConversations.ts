@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { Conversation } from '../types/models';
 import { conversationService } from '../services/index.js';
 
 /**
  * Hook ligero para mantener sincronizada la lista de conversaciones recientes
  * en la barra lateral izquierda.
  */
-export function useRecentConversations(activeUserId) {
-  const [recentConversations, setRecentConversations] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
+export function useRecentConversations(activeUserId?: string | null) {
+  // Indicar <Conversation[]> evita que TypeScript infiera `never[]` desde `useState([])`.
+  const [recentConversations, setRecentConversations] = useState<Conversation[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<void> => {
     if (!activeUserId) {
       setRecentConversations([]);
       return;
@@ -17,7 +19,8 @@ export function useRecentConversations(activeUserId) {
 
     setIsLoading(true);
     try {
-      const list = await conversationService.getConversations(activeUserId);
+      // `conversationApi.getConversations()` no recibe argumentos: el backend toma el usuario de la sesión.
+      const list = await conversationService.getConversations();
       setRecentConversations(Array.isArray(list) ? list : []);
     } catch {
       // Silencioso en barra lateral; la página de mensajes gestiona errores explícitos
@@ -27,12 +30,12 @@ export function useRecentConversations(activeUserId) {
   }, [activeUserId]);
 
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   useEffect(() => {
-    const handleUpdate = () => {
-      refresh();
+    const handleUpdate = (): void => {
+      void refresh();
     };
     window.addEventListener('plaza:conversations-updated', handleUpdate);
     window.addEventListener('storage', handleUpdate);

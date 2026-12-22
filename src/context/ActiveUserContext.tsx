@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useCallback,
@@ -7,15 +6,64 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
+import type { User } from '../types/models';
 import { authService, resetDemoData, userService } from '../services/index.js';
 import { ApiError } from '../services/api/httpClient.js';
 
-const ActiveUserContext = createContext(null);
+export interface LoginCredentials {
+  username: string;
+  credential: string;
+}
 
-function assertParticipant(participant) {
+export interface RegisterCredentials {
+  name: string;
+  username: string;
+}
+
+export interface ActiveUserContextValue {
+  users: User[];
+  usersById: Record<string, User>;
+  activeUser: User | null;
+  activeUserId: string | null;
+  availableParticipantsCount: number;
+  isLoadingUsers: boolean;
+  isRestoringSession: boolean;
+  usersError: string | null;
+  authError: string | null;
+  credentialToDisplay: string | null;
+  loginParticipant: (credentials: LoginCredentials) => Promise<void>;
+  registerParticipant: (data: RegisterCredentials) => Promise<void>;
+  dismissCredential: () => void;
+  logout: () => Promise<void>;
+  // Genérico: conserva el tipo exacto que devuelva la función pasada a `runWithCsrf`
+  // (por ejemplo, `ApiResponse<Post> | null` cuando lo llame `usePosts`).
+  runWithCsrf: <T>(
+    request: (csrfToken: string) => Promise<T>,
+    expectedVersion?: number,
+  ) => Promise<T | null>;
+  retrySession: () => Promise<void>;
+  reloadUsers: () => Promise<void>;
+  resetAllDemoData: () => Promise<void>;
+}
+
+const ActiveUserContext = createContext<ActiveUserContextValue | null>(null);
+
+// Type guard reutilizado para estrechar `unknown` (respuestas de red y errores en `catch`) sin usar `as`.
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function getErrorStatus(error: unknown): number | undefined {
+  if (error instanceof ApiError) return error.status;
+  if (isRecord(error) && typeof error.status === 'number') return error.status;
+  return undefined;
+}
+
+function assertParticipant(participant: unknown): User {
   if (
-    !participant ||
+    !isRecord(participant) ||
     typeof participant.id !== 'string' ||
     typeof participant.name !== 'string' ||
     typeof participant.username !== 'string'
@@ -23,54 +71,75 @@ function assertParticipant(participant) {
     throw new ApiError('El servidor devolvió un participante con formato inválido.', 502);
   }
 
-  return participant;
+  return {
+    id: participant.id,
+    name: participant.name,
+    username: participant.username,
+    ...(typeof participant.createdAt === 'string'
+      ? { createdAt: participant.createdAt }
+      : {}),
+  };
 }
 
-function readCsrfToken(data) {
-  if (!data || typeof data.csrfToken !== 'string' || !data.csrfToken) {
+function readCsrfToken(data: unknown): string {
+  if (!isRecord(data) || typeof data.csrfToken !== 'string' || !data.csrfToken) {
     throw new ApiError('El servidor no devolvió un token CSRF válido.', 502);
   }
 
   return data.csrfToken;
 }
 
-function getErrorMessage(error) {
-  if (error?.status === 401) {
+function getErrorMessage(error: unknown): string {
+  const status = getErrorStatus(error);
+
+  if (status === 401) {
     return 'La sesión ya no es válida. Inicia sesión nuevamente.';
   }
 
-  if (error?.status === 403) {
+  if (status === 403) {
     return 'La solicitud fue rechazada. Verifica la sesión y el token CSRF.';
   }
 
-  return error?.message || 'No se pudo completar la solicitud.';
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+
+  if (isRecord(error) && typeof error.message === 'string' && error.message) {
+    return error.message;
+  }
+
+  return 'No se pudo completar la solicitud.';
 }
 
-export function ActiveUserProvider({ children }) {
-  const [demoUsers, setDemoUsers] = useState([]);
-  const [activeUser, setActiveUser] = useState(null);
-  const [csrfToken, setCsrfToken] = useState(null);
-  const [credentialToDisplay, setCredentialToDisplay] = useState(null);
-  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
-  const [isRestoringSession, setIsRestoringSession] = useState(true);
-  const [usersError, setUsersError] = useState(null);
-  const [authError, setAuthError] = useState(null);
+interface ActiveUserProviderProps {
+  children: ReactNode;
+}
 
-  const lastActivityAt = useRef(0);
+export function ActiveUserProvider({ children }: ActiveUserProviderProps) {
+  const [demoUsers, setDemoUsers] = useState<User[]>([]);
+  const [activeUser, setActiveUser] = useState<User | null>(null);
+  const [csrfToken, setCsrfToken] = useState<string | null>(null);
+  const [credentialToDisplay, setCredentialToDisplay] = useState<string | null>(null);
+  const [isLoadingUsers, setIsLoadingUsers] = useState<boolean>(true);
+  const [isRestoringSession, setIsRestoringSession] = useState<boolean>(true);
+  const [usersError, setUsersError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const lastActivityAt = useRef<number>(0);
 
   // Identifica la generación vigente de autenticación.
-  const sessionVersionRef = useRef(0);
+  const sessionVersionRef = useRef<number>(0);
 
   // Permite comprobar el usuario actual sin depender de cierres antiguos.
-  const activeUserIdRef = useRef(activeUser?.id ?? null);
+  const activeUserIdRef = useRef<string | null>(activeUser?.id ?? null);
   activeUserIdRef.current = activeUser?.id ?? null;
 
   const isCurrentVersion = useCallback(
-    (version) => sessionVersionRef.current === version,
-    []
+    (version: number): boolean => sessionVersionRef.current === version,
+    [],
   );
 
-  const loadUsers = useCallback(async () => {
+  const loadUsers = useCallback(async (): Promise<void> => {
     setIsLoadingUsers(true);
     setUsersError(null);
 
@@ -79,14 +148,16 @@ export function ActiveUserProvider({ children }) {
       setDemoUsers(Array.isArray(users) ? users : []);
     } catch (error) {
       setUsersError(
-        error.message || 'No se pudieron cargar los participantes de prueba.'
+        error instanceof Error && error.message
+          ? error.message
+          : 'No se pudieron cargar los participantes de prueba.',
       );
     } finally {
       setIsLoadingUsers(false);
     }
   }, []);
 
-  const restoreSession = useCallback(async () => {
+  const restoreSession = useCallback(async (): Promise<void> => {
     const version = ++sessionVersionRef.current;
 
     setIsRestoringSession(true);
@@ -98,7 +169,9 @@ export function ActiveUserProvider({ children }) {
       if (!isCurrentVersion(version)) return;
 
       const participant = assertParticipant(
-        participantResponse?.data?.participant
+        isRecord(participantResponse?.data)
+          ? participantResponse.data.participant
+          : undefined,
       );
 
       const csrfResponse = await authService.getCsrfToken();
@@ -122,7 +195,7 @@ export function ActiveUserProvider({ children }) {
       setCredentialToDisplay(null);
       lastActivityAt.current = 0;
 
-      if (error?.status === 401) {
+      if (getErrorStatus(error) === 401) {
         setAuthError(null);
       } else {
         setAuthError(getErrorMessage(error));
@@ -135,12 +208,12 @@ export function ActiveUserProvider({ children }) {
   }, [isCurrentVersion]);
 
   useEffect(() => {
-    loadUsers();
-    restoreSession();
+    void loadUsers();
+    void restoreSession();
   }, [loadUsers, restoreSession]);
 
   const loginParticipant = useCallback(
-    async ({ username, credential }) => {
+    async ({ username, credential }: LoginCredentials): Promise<void> => {
       const version = ++sessionVersionRef.current;
 
       setAuthError(null);
@@ -153,8 +226,11 @@ export function ActiveUserProvider({ children }) {
 
         if (!isCurrentVersion(version)) return;
 
-        const participant = assertParticipant(response?.data?.participant);
-        const token = readCsrfToken(response?.data);
+        const data = response?.data;
+        const participant = assertParticipant(
+          isRecord(data) ? data.participant : undefined,
+        );
+        const token = readCsrfToken(data);
 
         if (!isCurrentVersion(version)) return;
 
@@ -170,11 +246,11 @@ export function ActiveUserProvider({ children }) {
         throw error;
       }
     },
-    [isCurrentVersion]
+    [isCurrentVersion],
   );
 
   const registerParticipant = useCallback(
-    async ({ name, username }) => {
+    async ({ name, username }: RegisterCredentials): Promise<void> => {
       const version = ++sessionVersionRef.current;
 
       setAuthError(null);
@@ -187,32 +263,30 @@ export function ActiveUserProvider({ children }) {
 
         if (!isCurrentVersion(version)) return;
 
-        if (!response?.data || typeof response.data !== 'object') {
+        const data = response?.data;
+        if (!isRecord(data)) {
           throw new ApiError(
             'El servidor devolvió una respuesta de registro inválida.',
-            502
+            502,
           );
         }
 
-        const participant = assertParticipant(response.data.participant);
+        const participant = assertParticipant(data.participant);
 
-        if (
-          typeof response.data.credential !== 'string' ||
-          !response.data.credential
-        ) {
+        if (typeof data.credential !== 'string' || !data.credential) {
           throw new ApiError(
             'El servidor no devolvió la credencial privada.',
-            502
+            502,
           );
         }
 
-        const token = readCsrfToken(response.data);
+        const token = readCsrfToken(data);
 
         if (!isCurrentVersion(version)) return;
 
         setActiveUser(participant);
         setCsrfToken(token);
-        setCredentialToDisplay(response.data.credential);
+        setCredentialToDisplay(data.credential);
         lastActivityAt.current = 0;
       } catch (error) {
         if (isCurrentVersion(version)) {
@@ -222,11 +296,15 @@ export function ActiveUserProvider({ children }) {
         throw error;
       }
     },
-    [isCurrentVersion]
+    [isCurrentVersion],
   );
 
+  // En archivos `.tsx` se escribe `<T,>` (con coma) para que el parser no lo confunda con una etiqueta JSX.
   const requestWithCsrf = useCallback(
-    async (request, expectedVersion = sessionVersionRef.current) => {
+    async <T,>(
+      request: (csrfToken: string) => Promise<T>,
+      expectedVersion: number = sessionVersionRef.current,
+    ): Promise<T | null> => {
       if (!isCurrentVersion(expectedVersion)) return null;
 
       let token = csrfToken;
@@ -253,7 +331,7 @@ export function ActiveUserProvider({ children }) {
       } catch (error) {
         if (!isCurrentVersion(expectedVersion)) return null;
 
-        if (error?.status !== 403) {
+        if (getErrorStatus(error) !== 403) {
           throw error;
         }
 
@@ -275,10 +353,10 @@ export function ActiveUserProvider({ children }) {
         return result;
       }
     },
-    [csrfToken, isCurrentVersion]
+    [csrfToken, isCurrentVersion],
   );
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (): Promise<void> => {
     // Invalidar inmediatamente las operaciones anteriores.
     const version = ++sessionVersionRef.current;
 
@@ -289,7 +367,7 @@ export function ActiveUserProvider({ children }) {
     } catch (error) {
       if (!isCurrentVersion(version)) return;
 
-      if (error?.status !== 401) {
+      if (getErrorStatus(error) !== 401) {
         throw error;
       }
     }
@@ -308,7 +386,7 @@ export function ActiveUserProvider({ children }) {
 
     const participantId = activeUser.id;
 
-    const handleActivity = (event) => {
+    const handleActivity = (event: Event): void => {
       if (!event.isTrusted) return;
 
       // No renovar una sesión si el usuario activo ya cambió.
@@ -330,7 +408,9 @@ export function ActiveUserProvider({ children }) {
 
           if (!response) return;
 
-          const expiresAt = response?.data?.expiresAt;
+          const expiresAt = isRecord(response.data)
+            ? response.data.expiresAt
+            : undefined;
 
           if (
             typeof expiresAt !== 'string' ||
@@ -338,7 +418,7 @@ export function ActiveUserProvider({ children }) {
           ) {
             throw new ApiError(
               'El servidor devolvió una respuesta de actividad inválida.',
-              502
+              502,
             );
           }
         })
@@ -347,7 +427,7 @@ export function ActiveUserProvider({ children }) {
 
           if (activeUserIdRef.current !== participantId) return;
 
-          if (error?.status === 401) {
+          if (getErrorStatus(error) === 401) {
             setActiveUser(null);
             setCsrfToken(null);
             setCredentialToDisplay(null);
@@ -371,7 +451,7 @@ export function ActiveUserProvider({ children }) {
     };
   }, [activeUser, requestWithCsrf, isCurrentVersion]);
 
-  const users = useMemo(() => {
+  const users = useMemo<User[]>(() => {
     if (!activeUser) return demoUsers;
 
     return [
@@ -380,8 +460,8 @@ export function ActiveUserProvider({ children }) {
     ];
   }, [activeUser, demoUsers]);
 
-  const usersById = useMemo(() => {
-    const map = {};
+  const usersById = useMemo<Record<string, User>>(() => {
+    const map: Record<string, User> = {};
 
     for (const user of users) {
       map[user.id] = user;
@@ -392,10 +472,10 @@ export function ActiveUserProvider({ children }) {
 
   const availableParticipantsCount = Math.max(
     0,
-    users.length - (activeUser ? 1 : 0)
+    users.length - (activeUser ? 1 : 0),
   );
 
-  const resetAllDemoData = useCallback(async () => {
+  const resetAllDemoData = useCallback(async (): Promise<void> => {
     resetDemoData();
     await loadUsers();
 
@@ -404,12 +484,11 @@ export function ActiveUserProvider({ children }) {
     }
   }, [loadUsers]);
 
-  const dismissCredential = useCallback(
-    () => setCredentialToDisplay(null),
-    []
-  );
+  const dismissCredential = useCallback((): void => {
+    setCredentialToDisplay(null);
+  }, []);
 
-  const value = useMemo(
+  const value = useMemo<ActiveUserContextValue>(
     () => ({
       users,
       usersById,
@@ -448,7 +527,7 @@ export function ActiveUserProvider({ children }) {
       restoreSession,
       loadUsers,
       resetAllDemoData,
-    ]
+    ],
   );
 
   return (
@@ -458,12 +537,12 @@ export function ActiveUserProvider({ children }) {
   );
 }
 
-export function useActiveUser() {
+export function useActiveUser(): ActiveUserContextValue {
   const context = useContext(ActiveUserContext);
 
   if (!context) {
     throw new Error(
-      'useActiveUser debe utilizarse dentro de ActiveUserProvider.'
+      'useActiveUser debe utilizarse dentro de ActiveUserProvider.',
     );
   }
 

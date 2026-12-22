@@ -6,29 +6,50 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
+import type { Message } from '../types/models';
 import { messageService } from '../services/index.js';
 import { useUsers } from '../hooks/useUsers.js';
 
-const NotificationsContext = createContext(null);
+export interface RefreshUnreadOptions {
+  allowToast?: boolean;
+}
+
+export interface NotificationsContextValue {
+  totalUnread: number;
+  unreadByConversation: Record<string, number>;
+  activeToast: Message | null;
+  dismissToast: () => void;
+  refreshUnread: (options?: RefreshUnreadOptions) => Promise<void>;
+  markConversationAsRead: (conversationId?: string | null) => Promise<void>;
+  setActiveOpenConversationId: (conversationId?: string | null) => void;
+}
+
+const NotificationsContext = createContext<NotificationsContextValue | null>(null);
 
 const POLL_INTERVAL_MS = 4000;
 
-export function NotificationsProvider({ children }) {
+interface NotificationsProviderProps {
+  children: ReactNode;
+}
+
+export function NotificationsProvider({ children }: NotificationsProviderProps) {
   const { activeUserId } = useUsers();
 
-  const [totalUnread, setTotalUnread] = useState(0);
-  const [unreadByConversation, setUnreadByConversation] = useState({});
-  const [activeToast, setActiveToast] = useState(null);
+  const [totalUnread, setTotalUnread] = useState<number>(0);
+  const [unreadByConversation, setUnreadByConversation] = useState<Record<string, number>>({});
+  const [activeToast, setActiveToast] = useState<Message | null>(null);
 
-  const openConversationIdRef = useRef(null);
-  const sessionStartedAtRef = useRef(Date.now());
-  const notifiedKeysRef = useRef(new Set());
-  const toastTimerRef = useRef(null);
-  const userSessionVersionRef = useRef(0);
-  const refreshRequestIdRef = useRef(0);
+  const openConversationIdRef = useRef<string | null>(null);
+  const sessionStartedAtRef = useRef<number>(Date.now());
+  const notifiedKeysRef = useRef<Set<string>>(new Set());
+  // `ReturnType<typeof setTimeout>` funciona tanto con tipos del DOM (`number`) como con `@types/node`.
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userSessionVersionRef = useRef<number>(0);
+  const refreshRequestIdRef = useRef<number>(0);
 
-  const dismissToast = useCallback(() => {
+  const dismissToast = useCallback((): void => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
@@ -37,7 +58,7 @@ export function NotificationsProvider({ children }) {
     setActiveToast(null);
   }, []);
 
-  const showToast = useCallback((message) => {
+  const showToast = useCallback((message: Message | null | undefined): void => {
     if (!message) return;
 
     if (toastTimerRef.current) {
@@ -61,12 +82,12 @@ export function NotificationsProvider({ children }) {
   }, []);
 
   const refreshUnread = useCallback(
-    async ({ allowToast = true } = {}) => {
+    async ({ allowToast = true }: RefreshUnreadOptions = {}): Promise<void> => {
       const requestedUserId = activeUserId;
       const sessionVersion = userSessionVersionRef.current;
       const requestId = ++refreshRequestIdRef.current;
 
-      const isCurrentRequest = () =>
+      const isCurrentRequest = (): boolean =>
         sessionVersion === userSessionVersionRef.current &&
         requestId === refreshRequestIdRef.current;
 
@@ -79,8 +100,7 @@ export function NotificationsProvider({ children }) {
       }
 
       try {
-        const summary =
-          await messageService.getUnreadSummary();
+        const summary = await messageService.getUnreadSummary();
 
         if (!isCurrentRequest()) return;
 
@@ -92,26 +112,26 @@ export function NotificationsProvider({ children }) {
 
         const currentlyOpenId = openConversationIdRef.current;
 
-        if (currentlyOpenId && byConversation[currentlyOpenId] > 0) {
+        if (currentlyOpenId && (byConversation[currentlyOpenId] ?? 0) > 0) {
+          // Conservamos la llamada actual (sin CSRF) hasta revisar el contrato con el backend.
           await messageService.markConversationAsRead(
             currentlyOpenId,
-            requestedUserId
+            requestedUserId,
           );
 
           if (!isCurrentRequest()) return;
 
           window.dispatchEvent(
-            new CustomEvent('plaza:conversations-updated')
+            new CustomEvent('plaza:conversations-updated'),
           );
 
           window.dispatchEvent(
             new CustomEvent('plaza:active-conversation-messages-updated', {
               detail: { conversationId: currentlyOpenId },
-            })
+            }),
           );
 
-          const updatedSummary =
-            await messageService.getUnreadSummary();
+          const updatedSummary = await messageService.getUnreadSummary();
 
           if (!isCurrentRequest()) return;
 
@@ -154,7 +174,7 @@ export function NotificationsProvider({ children }) {
                 createdMs >= sessionStartedAtRef.current
               ) {
                 notifiedKeysRef.current.add(
-                  `${requestedUserId}:${msg.id}`
+                  `${requestedUserId}:${msg.id}`,
                 );
               }
             }
@@ -166,7 +186,7 @@ export function NotificationsProvider({ children }) {
         // Silencioso para no interrumpir la navegación si hay un error transitorio.
       }
     },
-    [activeUserId, showToast]
+    [activeUserId, showToast],
   );
 
   // Reiniciar el estado cuando cambia la cuenta autenticada.
@@ -182,37 +202,37 @@ export function NotificationsProvider({ children }) {
     setUnreadByConversation({});
 
     dismissToast();
-    refreshUnread({ allowToast: true });
+    void refreshUnread({ allowToast: true });
   }, [activeUserId, dismissToast, refreshUnread]);
 
   useEffect(() => {
-    const handleConversationEvent = () => {
-      refreshUnread({ allowToast: true });
+    const handleConversationEvent = (): void => {
+      void refreshUnread({ allowToast: true });
     };
 
-    const handleStorageChange = (event) => {
+    const handleStorageChange = (event: StorageEvent): void => {
       if (!event.key || event.key.startsWith('plaza_mock_')) {
-        refreshUnread({ allowToast: true });
+        void refreshUnread({ allowToast: true });
       }
     };
 
     window.addEventListener(
       'plaza:conversations-updated',
-      handleConversationEvent
+      handleConversationEvent,
     );
 
     window.addEventListener('storage', handleStorageChange);
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        refreshUnread({ allowToast: true });
+        void refreshUnread({ allowToast: true });
       }
     }, POLL_INTERVAL_MS);
 
     return () => {
       window.removeEventListener(
         'plaza:conversations-updated',
-        handleConversationEvent
+        handleConversationEvent,
       );
 
       window.removeEventListener('storage', handleStorageChange);
@@ -221,12 +241,15 @@ export function NotificationsProvider({ children }) {
     };
   }, [refreshUnread]);
 
-  const setActiveOpenConversationId = useCallback((conversationId) => {
-    openConversationIdRef.current = conversationId || null;
-  }, []);
+  const setActiveOpenConversationId = useCallback(
+    (conversationId?: string | null): void => {
+      openConversationIdRef.current = conversationId || null;
+    },
+    [],
+  );
 
   const markConversationAsRead = useCallback(
-    async (conversationId) => {
+    async (conversationId?: string | null): Promise<void> => {
       if (!conversationId || !activeUserId) return;
 
       const requestedUserId = activeUserId;
@@ -234,13 +257,13 @@ export function NotificationsProvider({ children }) {
 
       await messageService.markConversationAsRead(
         conversationId,
-        requestedUserId
+        requestedUserId,
       );
 
       if (sessionVersion !== userSessionVersionRef.current) return;
 
       setActiveToast((prev) =>
-        prev?.conversationId === conversationId ? null : prev
+        prev?.conversationId === conversationId ? null : prev,
       );
 
       await refreshUnread({ allowToast: false });
@@ -248,13 +271,13 @@ export function NotificationsProvider({ children }) {
       if (sessionVersion !== userSessionVersionRef.current) return;
 
       window.dispatchEvent(
-        new CustomEvent('plaza:conversations-updated')
+        new CustomEvent('plaza:conversations-updated'),
       );
     },
-    [activeUserId, refreshUnread]
+    [activeUserId, refreshUnread],
   );
 
-  const value = useMemo(
+  const value = useMemo<NotificationsContextValue>(
     () => ({
       totalUnread,
       unreadByConversation,
@@ -272,7 +295,7 @@ export function NotificationsProvider({ children }) {
       refreshUnread,
       markConversationAsRead,
       setActiveOpenConversationId,
-    ]
+    ],
   );
 
   return (
@@ -282,12 +305,12 @@ export function NotificationsProvider({ children }) {
   );
 }
 
-export function useNotifications() {
+export function useNotifications(): NotificationsContextValue {
   const context = useContext(NotificationsContext);
 
   if (!context) {
     throw new Error(
-      'useNotifications debe utilizarse dentro de NotificationsProvider.'
+      'useNotifications debe utilizarse dentro de NotificationsProvider.',
     );
   }
 
