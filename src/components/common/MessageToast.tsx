@@ -1,10 +1,29 @@
 import { Bell, X } from 'lucide-react';
-import { Avatar } from './Avatar.jsx';
+import type { Message, User } from '../../types/models';
+import { Avatar } from './Avatar.js';
+
+export interface MessageToastProps {
+  // Si llega undefined/null (ej. al cerrar el toast o reiniciar sesión), se corta con `if (!message)`.
+  // `Pick` deja explícito qué campos leemos: si el backend renombra `senderId` o `content`, tsc avisa acá.
+  message?: Pick<Message, 'senderId' | 'content'> | null;
+  // Mismo molde que `AvatarProps['user']`: evita errores si el remitente todavía no cargó en `usersById`.
+  sender?: Pick<User, 'id' | 'name'> | null;
+  // Recibe `senderId` (string) porque abajo se invoca `onOpen(message.senderId)`.
+  // Si el padre espera un objeto `Message` o un `conversationId`, TypeScript lo frena antes de llegar al navegador.
+  onOpen: (senderId: string) => void;
+  // Sin parámetros ni retorno: protege que el botón de cerrar no reciba un handler que espere datos obligatorios.
+  onDismiss: () => void;
+}
 
 /**
  * Notificación visual discreta para mensajes privados entrantes.
  */
-export function MessageToast({ message, sender, onOpen, onDismiss }) {
+export function MessageToast({
+  message,
+  sender,
+  onOpen,
+  onDismiss,
+}: MessageToastProps) {
   if (!message) return null;
 
   const senderName = sender?.name || 'Nuevo mensaje privado';

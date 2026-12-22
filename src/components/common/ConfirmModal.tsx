@@ -1,5 +1,21 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
+// Reutilizamos los tipos exportados por useConfirm.ts para mantener una sola fuente de verdad
+// entre el estado del hook y las props que espera el modal.
+import type { ConfirmAction, ConfirmTone } from '../../hooks/useConfirm.js';
+
+export interface ConfirmModalProps {
+  isOpen: boolean;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: ConfirmTone;
+  // ConfirmAction es `() => void | Promise<void>`: acepta tanto `handleConfirm` (async)
+  // como cualquier callback síncrono.
+  onConfirm: ConfirmAction;
+  onCancel: () => void;
+}
 
 export function ConfirmModal({
   isOpen,
@@ -10,10 +26,12 @@ export function ConfirmModal({
   tone = 'danger',
   onConfirm,
   onCancel,
-}) {
+}: ConfirmModalProps) {
   useEffect(() => {
     if (!isOpen) return;
-    const handleKeyDown = (event) => {
+    // Al escuchar en `window.addEventListener`, se usa el `KeyboardEvent` nativo del DOM
+    // (no `React.KeyboardEvent`, que aplica solo a props JSX como `onKeyDown`).
+    const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         onCancel();
       }

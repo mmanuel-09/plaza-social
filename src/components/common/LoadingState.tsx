@@ -1,6 +1,17 @@
-export function LoadingState({ rows = 3, label = 'Cargando información...' }) {
+// Las dos props llevan `?` porque son opcionales: si el componente padre no las pasa,
+// se usan los valores por defecto definidos en la desestructuración.
+export interface LoadingStateProps {
+  rows?: number;
+  label?: string;
+}
+
+export function LoadingState({
+  rows = 3,
+  label = 'Cargando información...',
+}: LoadingStateProps) {
   return (
     <div className="space-y-4" aria-busy="true" aria-label={label}>
+      {/* TypeScript infiere `index` como `number` a partir de `Array.from({ length: rows })`. */}
       {Array.from({ length: rows }).map((_, index) => (
         <div
           key={index}

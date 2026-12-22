@@ -1,6 +1,22 @@
 import { AlertCircle, X } from 'lucide-react';
 
-export function ErrorBanner({ message, onDismiss = null, onRetry = null }) {
+export interface ErrorBannerProps {
+  // Acepta string, null o undefined porque estados como `error` en los hooks
+  // son `string | null` y abajo validamos `if (!message) return null;`.
+  message?: string | null;
+  // Los paréntesis en `(() => void) | null` son clave:
+  // indican "una función sin parámetros o null".
+  // Además, `() => void` acepta tanto callbacks síncronos (`clearError`)
+  // como asíncronos (`reloadPosts`, que devuelve `Promise<void>`).
+  onDismiss?: (() => void) | null;
+  onRetry?: (() => void) | null;
+}
+
+export function ErrorBanner({
+  message,
+  onDismiss = null,
+  onRetry = null,
+}: ErrorBannerProps) {
   if (!message) return null;
 
   return (
