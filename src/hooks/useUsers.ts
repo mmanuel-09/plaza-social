@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { User } from '../types/models';
-import { useActiveUser } from '../context/ActiveUserContext.jsx';
+import { useActiveUser } from '../context/ActiveUserContext.js';
 
 /**
  * Hook para consultar la cuenta autenticada y resolver autores/remitentes de datos simulados.

@@ -1,14 +1,16 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AppShell } from './components/layout/AppShell.jsx';
-import { ParticipantSelectorScreen } from './components/users/ParticipantSelectorScreen.jsx';
-import { ActiveUserProvider, useActiveUser } from './context/ActiveUserContext.jsx';
-import { NotificationsProvider } from './context/NotificationsContext.jsx';
-import { LoadingState } from './components/common/LoadingState.jsx';
-import { FeedPage } from './pages/FeedPage.jsx';
-import { MessagesPage } from './pages/MessagesPage.jsx';
-import { ParticipantsPage } from './pages/ParticipantsPage.jsx';
+import { AppShell } from './components/layout/AppShell.js';
+import { ParticipantSelectorScreen } from './components/users/ParticipantSelectorScreen.js';
+import { ActiveUserProvider, useActiveUser } from './context/ActiveUserContext.js';
+import { NotificationsProvider } from './context/NotificationsContext.js';
+import { LoadingState } from './components/common/LoadingState.js';
+import { FeedPage } from './pages/FeedPage.js';
+import { MessagesPage } from './pages/MessagesPage.js';
+import { ParticipantsPage } from './pages/ParticipantsPage.js';
 
 function AppRoutes() {
+  // Si cambia el retorno de `useActiveUser()` (ej. nombre o firma de `loginParticipant` o `logout`),
+  // tsc frena acá antes de pasar props rotas a `ParticipantSelectorScreen` o `AppShell`.
   const {
     activeUser,
     isRestoringSession,
@@ -25,6 +27,7 @@ function AppRoutes() {
     return <LoadingState rows={2} label="Verificando sesión" />;
   }
 
+  // TypeScript estrecha `activeUser` tras este guard: debajo sabe que ya no es `null`.
   if (!activeUser || credentialToDisplay) {
     return (
       <ParticipantSelectorScreen
@@ -44,6 +47,7 @@ function AppRoutes() {
         <Route path="/" element={<FeedPage />} />
         <Route path="/mensajes" element={<MessagesPage />} />
         <Route path="/participantes" element={<ParticipantsPage />} />
+        {/* Evita pantallas en blanco si alguien entra a una ruta inexistente o vieja. */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AppShell>
@@ -51,6 +55,8 @@ function AppRoutes() {
 }
 
 export default function App() {
+  // El orden de los providers es crítico: si `NotificationsProvider` o `AppRoutes` quedan
+  // fuera de `ActiveUserProvider`, sus hooks lanzan error en tiempo de ejecución.
   return (
     <BrowserRouter>
       <ActiveUserProvider>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Post } from '../types/models';
 import { postService } from '../services/index.js';
-import { useActiveUser } from '../context/ActiveUserContext.jsx';
+import { useActiveUser } from '../context/ActiveUserContext.js';
 
 // En modo `strict`, el valor de un `catch` siempre es `unknown`.
 // `instanceof Error` comprueba en ejecución que exista `.message` antes de leerlo

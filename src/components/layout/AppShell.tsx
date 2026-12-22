@@ -5,8 +5,7 @@ import type { User } from '../../types/models';
 import { Avatar } from '../common/Avatar.js';
 import { MessageToast } from '../common/MessageToast.js';
 import { ErrorBanner } from '../common/ErrorBanner.js';
-// Mantiene `.jsx` porque este modal todavía no fue migrado a `.tsx`.
-import { ParticipantSwitcherModal } from '../users/ParticipantSwitcherModal.jsx';
+import { ParticipantSwitcherModal } from '../users/ParticipantSwitcherModal.js';
 import { useNotifications } from '../../context/NotificationsContext.js';
 import { useUsers } from '../../hooks/useUsers.js';
 import { Sidebar } from './Sidebar.js';

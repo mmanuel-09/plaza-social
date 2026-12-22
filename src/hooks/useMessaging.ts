@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Conversation, Message } from '../types/models';
 import { conversationService, messageService } from '../services/index.js';
-import { useActiveUser } from '../context/ActiveUserContext.jsx';
+import { useActiveUser } from '../context/ActiveUserContext.js';
 
 /**
  * Hook de mensajería privada.
